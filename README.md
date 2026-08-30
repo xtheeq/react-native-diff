@@ -5,13 +5,15 @@ highlighted unified/split diffs with word-level change highlighting, collapsed
 context, line selection, and annotations — powered by Shiki + the JSI Oniguruma
 engine. See [`GUIDE.md`](./GUIDE.md) for the full engineering guide.
 
-> **Status: Phase 2 (pure core + rows + decorations).** This release contains
-> the diff _model_, the hand-rolled _patch parser_, the _full-file diffing_
-> entry point, the _row iteration model_ (`computeDiffRows`, both split and
-> unified, with collapse/expand bookkeeping), and _word/char decorators_
-> (`computeLineDiffDecorations`). Rendering (RN components, highlighting,
-> themes, selection) lands in later phases. Everything in this layer is pure
-> TypeScript with no react-native imports, so it runs and tests anywhere.
+> **Status: Phase 2+ (pure core + rows + decorations + Shiki-bridge units).**
+> This release contains the diff _model_, the hand-rolled _patch parser_, the
+> _full-file diffing_ entry point, the _row iteration model_ (`computeDiffRows`,
+> both split and unified, with collapse/expand bookkeeping), _word/char
+> decorators_ (`computeLineDiffDecorations`), the Shiki-bridge pure units
+> (_tokens×decorations intersection_, _language resolver_, _theme tokens_).
+> Rendering (RN components + the highlighter provider) lands in the next phase.
+> Everything here is pure TypeScript with no react-native imports, so it runs
+> and tests anywhere.
 
 ## Install
 

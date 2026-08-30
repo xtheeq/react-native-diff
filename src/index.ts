@@ -50,3 +50,8 @@ export type {
   HunkExpansionRegion,
   LineCell,
 } from "./rows";
+export { intersectDecorationsWithTokens } from "./segments";
+export type { TokenLike, TokenSegment } from "./segments";
+export { EXTENSION_TO_LANGUAGE, getFiletypeFromFileName, isPlainLanguage } from "./language";
+export { darkDiffTheme, lightDiffTheme, mergeDiffThemes } from "./themes";
+export type { DiffTheme, DiffThemeColors, DiffThemeTypography } from "./themes";
