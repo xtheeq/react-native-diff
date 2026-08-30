@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
 import typescript from "@shikijs/langs/typescript";
 import githubDark from "@shikijs/themes/github-dark";
@@ -78,6 +78,19 @@ describe("tokenizeSideLines", () => {
   test("computeLineDecorations honors lineDiffType none", () => {
     expect(computeLineDecorations("a", "b", { ...CONFIG, lineDiffType: "none" })).toBeNull();
     expect(computeLineDecorations("a", "b", CONFIG)?.deletions).toEqual([{ start: 0, length: 1 }]);
+  });
+
+  test("tokenizeMaxLength degrades the whole side to plain without tokenizing", () => {
+    const tokenize = vi.fn(fakeTokenize);
+    const rendered = tokenizeSideLines(
+      ["short\n"],
+      [0],
+      tokenize,
+      { ...CONFIG, tokenizeMaxLength: 3 },
+      undefined,
+    );
+    expect(tokenize).not.toHaveBeenCalled();
+    expect(rendered[0].segments).toEqual(plainTextSegments("short\n"));
   });
 
   test("real shiki tokens flow through the pipeline with syntax colors", async () => {

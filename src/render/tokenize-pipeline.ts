@@ -24,6 +24,8 @@ export interface SideRenderConfig {
   lineDiffType?: LineDiffType;
   maxLineDiffLength?: number;
   tokenizeMaxLineLength?: number;
+  /** Whole-side budget: past this many chars the entire side renders plain. */
+  tokenizeMaxLength?: number;
 }
 
 export interface RenderedLine {
@@ -35,6 +37,7 @@ export interface RenderedLine {
 
 const DEFAULT_TOKENIZE_MAX_LINE_LENGTH = 1000;
 const DEFAULT_MAX_LINE_DIFF_LENGTH = 1000;
+const DEFAULT_TOKENIZE_MAX_LENGTH = 100_000;
 
 /** Renders one line as a single plain (no mark) segment. */
 export function plainTextSegments(text: string): TokenSegment[] {
@@ -84,6 +87,19 @@ export function tokenizeSideLines(
   // Tokenize the batch (whole-side grammar state preserved).
   let tokenLines: readonly TokenLike[][] = [];
   if (texts.length > 0) {
+    const tokenizeMaxLength = config.tokenizeMaxLength ?? DEFAULT_TOKENIZE_MAX_LENGTH;
+    const totalChars = texts.reduce((sum, text) => sum + text.length, 0);
+    if (totalChars > tokenizeMaxLength) {
+      // Massive side: degrade to plain text entirely (availability > perfection).
+      const results: RenderedLine[] = [];
+      for (const index of indexes) {
+        results.push({
+          sourceIndex: index,
+          segments: plainTextSegments(sourceLines[index] ?? ""),
+        });
+      }
+      return results;
+    }
     tokenLines = tokenize(texts.join(""), lang, theme);
   }
   const batched = toBatchedSegments(

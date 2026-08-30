@@ -73,3 +73,7 @@ export {
 export type { LineSelection, SelectionSide } from "./selection";
 export { annotationKey, annotationsForRow, fileLevelAnnotations } from "./annotations";
 export type { AnnotationSide, DiffLineAnnotation } from "./annotations";
+export { computeRowLayout, rowHeightFor, DEFAULT_ROW_METRICS } from "./render/layout";
+export type { RowLayout, RowMetrics } from "./render/layout";
+export { computeViewportWindow, viewportWindowFromIndexes } from "./render/window";
+export type { ViewportWindow } from "./render/window";

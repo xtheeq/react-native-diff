@@ -31,3 +31,5 @@ export type {
   SelectionMode,
   UseLineSelectionOptions,
 } from "./render/useLineSelection";
+export { DiffFlatList } from "./render/DiffFlatList";
+export type { DiffFlatListProps } from "./render/DiffFlatList";

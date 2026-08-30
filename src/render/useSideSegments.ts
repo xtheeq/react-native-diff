@@ -11,6 +11,7 @@ export interface UseSideSegmentsConfig extends SideRenderOptions {
   lang: string;
   theme: string;
   tokenizeMaxLineLength?: number;
+  tokenizeMaxLength?: number;
 }
 
 export interface SideSegments {
@@ -39,6 +40,7 @@ export function useSideSegments(
       lineDiffType: config.lineDiffType,
       maxLineDiffLength: config.maxLineDiffLength,
       tokenizeMaxLineLength: config.tokenizeMaxLineLength,
+      tokenizeMaxLength: config.tokenizeMaxLength,
     }),
     [
       config.lang,
@@ -46,6 +48,7 @@ export function useSideSegments(
       config.lineDiffType,
       config.maxLineDiffLength,
       config.tokenizeMaxLineLength,
+      config.tokenizeMaxLength,
     ],
   );
 

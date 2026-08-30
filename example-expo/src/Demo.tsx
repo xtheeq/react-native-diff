@@ -35,10 +35,28 @@ function Toggle({
 
 export function Demo() {
   const systemScheme = useColorScheme() ?? "light";
-  const [source, setSource] = useState<"patch" | "files">("patch");
+  const [source, setSource] = useState<"patch" | "files" | "large">("patch");
   const [diffStyle, setDiffStyle] = useState<"unified" | "split">("unified");
   const [expandUnchanged, setExpandUnchanged] = useState(true);
+  const [virtualize, setVirtualize] = useState(true);
   const [selection, setSelection] = useState<LineSelection | null>(null);
+
+  const largeDiff = useMemo(() => {
+    const oldLines: string[] = [];
+    const newLines: string[] = [];
+    for (let i = 0; i < 800; i++) {
+      oldLines.push(`const name${i} = buildComponent(${i});\n`);
+      newLines.push(
+        i % 25 === 0
+          ? `const name${i} = buildComponent(${i}, { variant: "new" });\n`
+          : oldLines[i],
+      );
+    }
+    return parseDiffFromFile(
+      { name: "src/perf/large.ts", contents: oldLines.join("") },
+      { name: "src/perf/large.ts", contents: newLines.join("") },
+    );
+  }, []);
 
   const annotations: DiffLineAnnotation[] = useMemo(
     () => [
@@ -65,8 +83,13 @@ export function Demo() {
   );
 
   const diff = useMemo(
-    () => (source === "patch" ? samplePatch : fileDiff),
-    [source]
+    () =>
+      source === "patch"
+        ? samplePatch
+        : source === "files"
+          ? fileDiff
+          : largeDiff,
+    [source, largeDiff]
   );
   const syntaxTheme = systemScheme === "dark" ? "github-dark" : "github-light";
 
@@ -80,6 +103,7 @@ export function Demo() {
       <View style={styles.controls}>
         <Toggle label="patch" active={source === "patch"} onPress={() => setSource("patch")} />
         <Toggle label="full-file" active={source === "files"} onPress={() => setSource("files")} />
+        <Toggle label="large" active={source === "large"} onPress={() => setSource("large")} />
         <Toggle label="unified" active={diffStyle === "unified"} onPress={() => setDiffStyle("unified")} />
         <Toggle label="split" active={diffStyle === "split"} onPress={() => setDiffStyle("split")} />
         <Toggle
@@ -87,9 +111,16 @@ export function Demo() {
           active={expandUnchanged}
           onPress={() => setExpandUnchanged((v) => !v)}
         />
+        <Toggle label="virtualize" active={virtualize} onPress={() => setVirtualize((v) => !v)} />
       </View>
 
-      <Text style={styles.path}>{source === "patch" ? "patch input" : "src/demo/calc.ts (before/after)"}</Text>
+      <Text style={styles.path}>
+        {source === "patch"
+          ? "patch input"
+          : source === "files"
+            ? "src/demo/calc.ts (before/after)"
+            : "src/perf/large.ts (800 lines · virtualized)"}
+      </Text>
       <Text style={styles.path}>
         tap a line to select · long-press to extend
         {selection
@@ -107,6 +138,8 @@ export function Demo() {
           wrapLines={false}
           showLineNumbers
           selectable
+          virtualize={virtualize ? "auto" : false}
+          virtualizeThreshold={200}
           onSelectionChange={setSelection}
           annotations={source === "files" ? annotations : undefined}
         />

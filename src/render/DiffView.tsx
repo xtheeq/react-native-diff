@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { ScrollView, useColorScheme, View } from "react-native";
 
 import {
@@ -25,6 +25,10 @@ import { useSideSegments } from "./useSideSegments";
 import { useLineSelection } from "./useLineSelection";
 import { DiffRow } from "./DiffRow";
 import { DiffSeparatorRow } from "./DiffSeparatorRow";
+import { DiffFlatList } from "./DiffFlatList";
+import { computeRowLayout, type RowMetrics } from "./layout";
+import type { ViewportWindow } from "./window";
+import { plainTextSegments } from "./tokenize-pipeline";
 import { isLineRow } from "./logic";
 
 export type DiffScheme = "light" | "dark" | "system";
@@ -54,6 +58,8 @@ export interface DiffViewProps {
   maxLineDiffLength?: number;
   lineDiffType?: LineDiffType;
   tokenizeMaxLineLength?: number;
+  /** Whole-side tokenization budget (plain fallback past this many chars). */
+  tokenizeMaxLength?: number;
   /** Wrap long lines (true) or clip to one line (false). Defaults to true. */
   wrapLines?: boolean;
   showLineNumbers?: boolean;
@@ -65,10 +71,26 @@ export interface DiffViewProps {
   /** Line annotations rendered beneath their rows (GUIDE §13). */
   annotations?: DiffLineAnnotation[];
   onChangePress?: (row: DiffRowModel) => void;
-  /** Reserved for FlatList virtualization (v0.4). */
-  virtualize?: boolean;
-  /** Fixed row height for virtualization bookkeeping (v0.4). */
+  /**
+   * FlatList virtualization: `false` forces ScrollView; `'auto'` (default)
+   * virtualizes when `rows.length > virtualizeThreshold`.
+   */
+  virtualize?: boolean | "auto";
+  /** Row count above which `'auto'` virtualizes (default 500). */
+  virtualizeThreshold?: number;
+  /** Fixed pixel height of a line row (default 20, reference metrics). */
   rowHeight?: number;
+  /** Pixel height of a separator row (default 28). */
+  hunkHeight?: number;
+  /** Estimated pixel height per line annotation (default 20). */
+  annotationHeight?: number;
+  /** Extra pixels for the no-EOF marker (default 16). */
+  noEofHeight?: number;
+  /** Tokenization window margin in rows (default 40). */
+  windowMargin?: number;
+  initialNumToRender?: number;
+  windowSize?: number;
+  maxToRenderPerBatch?: number;
   renderHunkHeader?: (
     row: Extract<DiffRowModel, { kind: "separator" }>,
     fallback: ReactNode,
@@ -79,9 +101,10 @@ export interface DiffViewProps {
 const DEFAULT_SYNTAX_THEME = { light: "github-light", dark: "github-dark" } as const;
 
 /**
- * Orchestrates a diff's render list (GUIDE §11.1, §13). Resolves the theme +
- * scheme, memoizes rows (with expansion state), batches side tokenization,
- * and drives selection + hunk-expansion interactivity.
+ * Orchestrates a diff's render list (GUIDE §11.1, §13, §14). Resolves the
+ * theme + scheme, memoizes rows (with expansion state), tokenizes per side
+ * (windowed when virtualized), and renders via ScrollView (small) or FlatList
+ * (large, `getItemLayout` from per-row prefix sums).
  */
 export function DiffView({
   diff,
@@ -96,6 +119,7 @@ export function DiffView({
   maxLineDiffLength,
   lineDiffType,
   tokenizeMaxLineLength,
+  tokenizeMaxLength,
   wrapLines = true,
   showLineNumbers = true,
   selectable,
@@ -103,6 +127,16 @@ export function DiffView({
   onSelectionChange,
   annotations,
   onChangePress,
+  virtualize = "auto",
+  virtualizeThreshold = 500,
+  rowHeight = 20,
+  hunkHeight = 28,
+  annotationHeight = 20,
+  noEofHeight = 16,
+  windowMargin = 40,
+  initialNumToRender = 24,
+  windowSize = 5,
+  maxToRenderPerBatch = 32,
   renderHunkHeader,
   renderFileHeader,
 }: DiffViewProps) {
@@ -118,6 +152,7 @@ export function DiffView({
     expandUnchanged,
     expandedRegions: regions,
   });
+  const rowCount = rows.length;
 
   const lineSelection = useLineSelection({
     selection,
@@ -136,13 +171,42 @@ export function DiffView({
   const lang = languageOverride ?? (file != null ? getFiletypeFromFileName(file.name) : "text");
   const plain = file == null || isPlainLanguage(lang) || shikiTheme === "none";
 
-  const segments = useSideSegments(plain ? undefined : file, rows, {
+  const shouldVirtualize = virtualize !== false && rowCount > virtualizeThreshold;
+  const [window, setWindow] = useState<ViewportWindow>(() => ({
+    start: 0,
+    end: Math.min(initialNumToRender, rowCount),
+  }));
+
+  const tokenizeRows = useMemo(() => {
+    if (!shouldVirtualize) {
+      return rows;
+    }
+    return rows.slice(window.start, window.end);
+  }, [shouldVirtualize, rows, window.start, window.end]);
+
+  const segments = useSideSegments(plain ? undefined : file, tokenizeRows, {
     lang,
     theme: shikiTheme,
     lineDiffType,
     maxLineDiffLength,
     tokenizeMaxLineLength,
+    tokenizeMaxLength,
   });
+
+  const fileAnns = annotations ?? [];
+  const metrics = useMemo<RowMetrics>(
+    () => ({ rowHeight, hunkHeight, annotationHeight, noEofHeight }),
+    [rowHeight, hunkHeight, annotationHeight, noEofHeight],
+  );
+  const layout = useMemo(
+    () =>
+      computeRowLayout(rows, metrics, (row) =>
+        row.kind === "line"
+          ? annotationsForRow(row, fileAnns).length * metrics.annotationHeight
+          : 0,
+      ),
+    [rows, metrics, fileAnns],
+  );
 
   const handleExpand = (
     row: Extract<DiffRowModel, { kind: "separator" }>,
@@ -156,11 +220,97 @@ export function DiffView({
   };
 
   const isSelectable = selectable === true;
-  const fileAnns = annotations ?? [];
   const topAnnotations = file != null ? fileLevelAnnotations(fileAnns) : [];
 
-  return (
-    <ScrollView horizontal={false} style={styles.scroll}>
+  const rowSegments = useCallback(
+    (side: "deletions" | "additions", lineIndex: number | undefined) => {
+      if (lineIndex == null) {
+        return undefined;
+      }
+      const map = side === "deletions" ? segments.deletions : segments.additions;
+      const found = map.get(lineIndex);
+      if (found != null) {
+        return found;
+      }
+      if (file == null) {
+        return undefined;
+      }
+      const lines = side === "deletions" ? file.deletionLines : file.additionLines;
+      return plainTextSegments(lines[lineIndex] ?? "");
+    },
+    [segments, file],
+  );
+
+  const renderRow = useCallback(
+    (row: DiffRowModel, key: React.Key): ReactNode => {
+      if (isLineRow(row)) {
+        const rowAnnotations = file != null ? annotationsForRow(row, fileAnns) : [];
+        const annotationNode =
+          rowAnnotations.length > 0 && file != null ? (
+            <>
+              {rowAnnotations.map((annotation, annotationIndex) => (
+                <View key={annotationKey(annotation, annotationIndex)}>
+                  {annotation.render?.({
+                    file,
+                    side: annotation.side,
+                    lineNumber: annotation.lineNumber,
+                    metadata: annotation.metadata,
+                  })}
+                </View>
+              ))}
+            </>
+          ) : undefined;
+
+        return (
+          <DiffRow
+            key={key}
+            row={row}
+            diffStyle={diffStyle}
+            theme={chromeTheme}
+            segments={rowSegments(
+              row.deletion != null ? "deletions" : "additions",
+              row.deletion?.lineIndex ?? row.addition?.lineIndex,
+            )}
+            deletionSegments={rowSegments("deletions", row.deletion?.lineIndex)}
+            additionSegments={rowSegments("additions", row.addition?.lineIndex)}
+            showLineNumbers={showLineNumbers}
+            wrapLines={wrapLines}
+            selection={isSelectable ? lineSelection.selection : undefined}
+            onSelectCell={
+              isSelectable ? (cell, mode) => lineSelection.selectCell(cell, mode) : undefined
+            }
+            onPress={onChangePress}
+            annotations={annotationNode}
+          />
+        );
+      }
+      if (row.kind === "separator") {
+        const fallback = <DiffSeparatorRow row={row} theme={chromeTheme} onExpand={handleExpand} />;
+        return (
+          <View key={key}>
+            {renderHunkHeader != null ? renderHunkHeader(row, fallback) : fallback}
+          </View>
+        );
+      }
+      return null;
+    },
+    [
+      file,
+      fileAnns,
+      diffStyle,
+      chromeTheme,
+      rowSegments,
+      showLineNumbers,
+      wrapLines,
+      isSelectable,
+      lineSelection.selection,
+      onChangePress,
+      renderHunkHeader,
+    ],
+  );
+
+  const header: ReactElement = (
+    <>
       {renderFileHeader != null && file != null ? renderFileHeader(file) : null}
       {file != null && topAnnotations.length > 0
         ? topAnnotations.map((annotation, index) => (
@@ -174,61 +324,29 @@ export function DiffView({
             </View>
           ))
         : null}
-      {rows.map((row, index) => {
-        if (isLineRow(row)) {
-          const rowAnnotations = file != null ? annotationsForRow(row, fileAnns) : [];
-          const annotationNode =
-            rowAnnotations.length > 0 && file != null ? (
-              <>
-                {rowAnnotations.map((annotation, annotationIndex) => (
-                  <View key={annotationKey(annotation, annotationIndex)}>
-                    {annotation.render?.({
-                      file,
-                      side: annotation.side,
-                      lineNumber: annotation.lineNumber,
-                      metadata: annotation.metadata,
-                    })}
-                  </View>
-                ))}
-              </>
-            ) : undefined;
+    </>
+  );
 
-          return (
-            <DiffRow
-              key={index}
-              row={row}
-              diffStyle={diffStyle}
-              theme={chromeTheme}
-              segments={
-                row.deletion != null
-                  ? segments.deletions.get(row.deletion.lineIndex)
-                  : segments.additions.get(row.addition?.lineIndex ?? -1)
-              }
-              deletionSegments={segments.deletions.get(row.deletion?.lineIndex ?? -1)}
-              additionSegments={segments.additions.get(row.addition?.lineIndex ?? -1)}
-              showLineNumbers={showLineNumbers}
-              wrapLines={wrapLines}
-              selection={isSelectable ? lineSelection.selection : undefined}
-              onSelectCell={
-                isSelectable ? (cell, mode) => lineSelection.selectCell(cell, mode) : undefined
-              }
-              onPress={onChangePress}
-              annotations={annotationNode}
-            />
-          );
-        }
-        if (row.kind === "separator") {
-          const fallback = (
-            <DiffSeparatorRow row={row} theme={chromeTheme} onExpand={handleExpand} />
-          );
-          return (
-            <View key={index}>
-              {renderHunkHeader != null ? renderHunkHeader(row, fallback) : fallback}
-            </View>
-          );
-        }
-        return null;
-      })}
+  if (shouldVirtualize) {
+    return (
+      <DiffFlatList
+        rows={rows}
+        layout={layout}
+        renderRow={(row, index) => renderRow(row, index)}
+        windowMargin={windowMargin}
+        onWindowChange={setWindow}
+        initialNumToRender={initialNumToRender}
+        windowSize={windowSize}
+        maxToRenderPerBatch={maxToRenderPerBatch}
+        ListHeaderComponent={header}
+      />
+    );
+  }
+
+  return (
+    <ScrollView horizontal={false} style={styles.scroll}>
+      {header}
+      {rows.map((row, index) => renderRow(row, index))}
     </ScrollView>
   );
 }

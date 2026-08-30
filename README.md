@@ -179,6 +179,14 @@ straight back to real file lines. Tap selects a line; long-press extends.
 Hunk separators expand via `expandRegion` bookkeeping, and `render`-based
 annotations (or file-level `lineNumber: 0`) render beneath their rows.
 
+**Virtualization (v0.4):** `virtualize` defaults to `'auto'` — above
+`virtualizeThreshold` (default 500) rows, rendering switches to `FlatList`
+with exact `getItemLayout` (per-row prefix sums; `rowHeight` 20, `hunkHeight`
+28, `annotationHeight` 20, `noEofHeight` 16). Tokenization is **windowed** to
+the visible rows ∪ `windowMargin`, so scrolling a 10k-line diff never
+tokenizes the whole file; `tokenizeMaxLength` (default 100 000 chars per side)
+degrades past-huge sides to plain text.
+
 ## Model & cache
 
 ```ts
