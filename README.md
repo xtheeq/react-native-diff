@@ -5,10 +5,11 @@ highlighted unified/split diffs with word-level change highlighting, collapsed
 context, line selection, and annotations — powered by Shiki + the JSI Oniguruma
 engine. See [`GUIDE.md`](./GUIDE.md) for the full engineering guide.
 
-> **Status: Phase 2 (pure core + row model).** This release contains the diff
-> _model_, the hand-rolled _patch parser_, the _full-file diffing_ entry point,
-> and the _row iteration model_ (`computeDiffRows`, both split and unified,
-> with collapse/expand bookkeeping). Rendering (RN components, highlighting,
+> **Status: Phase 2 (pure core + rows + decorations).** This release contains
+> the diff _model_, the hand-rolled _patch parser_, the _full-file diffing_
+> entry point, the _row iteration model_ (`computeDiffRows`, both split and
+> unified, with collapse/expand bookkeeping), and _word/char decorators_
+> (`computeLineDiffDecorations`). Rendering (RN components, highlighting,
 > themes, selection) lands in later phases. Everything in this layer is pure
 > TypeScript with no react-native imports, so it runs and tests anywhere.
 
@@ -88,6 +89,24 @@ const rows = computeDiffRows(diff, {
 - Collapsed unchanged gaps produce one `separator` row with `collapsedUp` /
   `collapsedDown` counts and `expandable` (false for partial patches).
 - `startRow`/`rowCount` slice the returned array in final row space.
+
+### Word/char decorations
+
+```ts
+import { computeLineDiffDecorations } from "react-native-diff";
+
+// For a changed (deletion, addition) line pair, get char ranges to emphasize.
+const marks = computeLineDiffDecorations("const b = 2", "const b = 3", {
+  lineDiffType: "word-alt", // 'word-alt' | 'word' | 'char' | 'none'
+  maxLineDiffLength: 1000,
+});
+// marks.deletions / marks.additions: { start, length }[] — plain char offsets
+// the renderer intersects with token offsets (no Shiki involvement).
+```
+
+`word-alt` (default) joins changed spans separated by a single neutral character
+for coarser, prettier marks. Returns `null` when skipped (`none`, or a line
+longer than `maxLineDiffLength`).
 
 ### Model & cache
 

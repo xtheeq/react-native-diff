@@ -33,6 +33,13 @@ export {
 } from "./parse-patch";
 export type { ParsePatchFilesOptions, ProcessFileOptions } from "./parse-patch";
 export { realignChangeContentBySimilarity } from "./parse-patch-realign";
+export { computeLineDiffDecorations, pushOrJoinSpan } from "./word-diff";
+export type {
+  ComputeLineDiffDecorationsOptions,
+  DecorativeRange,
+  LineDiffDecoration,
+  LineDiffType,
+} from "./word-diff";
 export { computeDiffRows } from "./rows";
 export type {
   ComputeDiffRowsOptions,
