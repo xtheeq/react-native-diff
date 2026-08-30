@@ -8,6 +8,12 @@ export interface DiffHighlighterContextType {
   /** Synchronous per-code tokenization (`ThemedToken[][]`, sync). */
   tokenize(code: string, lang: string, theme: string): ThemedToken[][];
   isInitialized(): boolean;
+  /**
+   * True once the highlighter is usable. The provider auto-initializes on
+   * mount; consumers should re-render when this flips (it changes the context
+   * value identity). Rendering stays plain until then.
+   */
+  ready: boolean;
   dispose(): void;
 }
 

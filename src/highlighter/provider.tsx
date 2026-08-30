@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LanguageInput, ThemeInput } from "@shikijs/core";
 import { createNativeEngine, isNativeEngineAvailable } from "react-native-shiki-engine";
 
@@ -20,8 +20,10 @@ export interface DiffHighlighterProviderProps {
 
 /**
  * Provides one shared highlighter for the app (GUIDE §10.1). Place at the app
- * root; `initialize()` is idempotent and callers never create highlighters
- * themselves. Requires the New Architecture (JSI engine).
+ * root. It auto-initializes on mount (idempotent — the "one highlighter per
+ * app" rule); `ready` flips on the context value once tokenization is usable,
+ * so consumers re-render from plain to highlighted. Requires the New
+ * Architecture (JSI engine).
  */
 export function DiffHighlighterProvider({
   langs,
@@ -38,10 +40,25 @@ export function DiffHighlighterProvider({
       isEngineAvailable: isNativeEngineAvailable,
     });
   }
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const manager = managerRef.current;
+    let cancelled = false;
+    managerRef
+      .current!.initialize()
+      .then(() => {
+        if (!cancelled) {
+          setReady(true);
+        }
+      })
+      .catch((error) => {
+        // Engine unavailable (e.g. Android without New Architecture) — the
+        // view keeps working in plain-text mode (availability > perfection).
+        console.error("[react-native-diff] highlighter initialization failed:", error);
+      });
     return () => {
+      cancelled = true;
+      const manager = managerRef.current;
       managerRef.current = null;
       manager?.dispose();
     };
@@ -52,9 +69,10 @@ export function DiffHighlighterProvider({
       initialize: () => managerRef.current!.initialize(),
       tokenize: (code, lang, theme) => managerRef.current!.tokenizeLine(code, lang, theme),
       isInitialized: () => managerRef.current?.isInitialized() ?? false,
+      ready,
       dispose: () => managerRef.current?.dispose(),
     }),
-    [],
+    [ready],
   );
 
   return <DiffHighlighterContext value={value}>{children}</DiffHighlighterContext>;

@@ -145,8 +145,11 @@ function App() {
 `DiffView` accepts a parsed `DiffFile` or a raw patch string (parsed + LRU
 cached), memoizes `computeDiffRows`, batches per-side tokenization with
 multi-line grammar state, and renders word-level marks via
-`computeLineDiffDecorations` × `intersectDecorationsWithTokens`. Without a
-highlighter (or before `initialize()`), rows degrade to plain text.
+`computeLineDiffDecorations` × `intersectDecorationsWithTokens`.
+`DiffHighlighterProvider` **auto-initializes** on mount and exposes `ready` on
+its context value; views render plain text until the highlighter is ready, then
+upgrade to syntax-colored tokens. If the JSI engine is unavailable, rendering
+stays plain (availability over perfection).
 
 ## Model & cache
 

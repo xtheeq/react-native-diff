@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vite-plus/test";
+import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
+import typescript from "@shikijs/langs/typescript";
+import githubDark from "@shikijs/themes/github-dark";
 
+import { createHighlighterManager } from "../src/highlighter/manager";
 import {
   computeLineDecorations,
   plainTextSegments,
@@ -74,5 +78,30 @@ describe("tokenizeSideLines", () => {
   test("computeLineDecorations honors lineDiffType none", () => {
     expect(computeLineDecorations("a", "b", { ...CONFIG, lineDiffType: "none" })).toBeNull();
     expect(computeLineDecorations("a", "b", CONFIG)?.deletions).toEqual([{ start: 0, length: 1 }]);
+  });
+
+  test("real shiki tokens flow through the pipeline with syntax colors", async () => {
+    const manager = createHighlighterManager({
+      langs: [typescript],
+      themes: [githubDark],
+      createEngine: () => createJavaScriptRegexEngine(),
+      isEngineAvailable: () => true,
+    });
+    await manager.initialize();
+
+    const rendered = tokenizeSideLines(
+      ["const answer = 42;\n"],
+      [0],
+      (code, lang, theme) => manager.tokenizeLine(code, lang, theme),
+      { lang: "typescript", theme: "github-dark" },
+      undefined,
+    );
+    // Guard against the "just red/green" failure mode: token colors must flow
+    // through (the diff chrome only supplies backgrounds and signs).
+    const colored = rendered[0].segments.filter((s) => s.color != null);
+    expect(colored.length).toBeGreaterThan(0);
+    expect(rendered[0].segments.map((s) => s.text).join("")).toBe("const answer = 42;");
+
+    manager.dispose();
   });
 });

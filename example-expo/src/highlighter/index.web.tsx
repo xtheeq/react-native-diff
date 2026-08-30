@@ -57,9 +57,10 @@ export function HighlighterProvider({ children }: { children: ReactNode }) {
       initialize: () => manager.initialize(),
       tokenize: (code, lang, theme) => manager.tokenizeLine(code, lang, theme),
       isInitialized: () => manager.isInitialized(),
+      ready,
       dispose: () => manager.dispose(),
     }),
-    []
+    [ready]
   );
 
   return (
