@@ -1,0 +1,29 @@
+{
+  "name": "example-expo",
+  "version": "0.1.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@shikijs/core": "^4.4.3",
+    "@shikijs/engine-oniguruma": "^4.4.3",
+    "@shikijs/langs": "^4.4.3",
+    "@shikijs/themes": "^4.4.3",
+    "expo": "~57.0.18",
+    "expo-status-bar": "~57.0.1",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-shiki-engine": "^0.3.12"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.2",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "export": "expo export",
+    "typecheck": "tsc --noEmit"
+  },
+  "private": true
+}

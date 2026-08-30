@@ -10,6 +10,7 @@
 
 import { createHighlighterCore } from "@shikijs/core";
 import type {
+  Awaitable,
   HighlighterCore,
   LanguageInput,
   RegexEngine,
@@ -23,8 +24,9 @@ export interface HighlighterManagerDeps {
   langs?: LanguageInput[];
   /** theme registrations the host ships (`@shikijs/themes/*`). */
   themes?: ThemeInput[];
-  /** Produces the Shiki regex engine (native engine in production). */
-  createEngine: () => RegexEngine;
+  /** Produces the Shiki regex engine (possibly async; the JSI engine is
+   * synchronous, the WASM web fallback is a promise). */
+  createEngine: () => Awaitable<RegexEngine>;
   /** Must be true before `createEngine()` is safe (native module present). */
   isEngineAvailable: () => boolean;
 }

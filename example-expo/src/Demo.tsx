@@ -1,0 +1,98 @@
+import { useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from "react-native";
+
+import { parseDiffFromFile } from "../../src/from-content";
+import { DiffView } from "../../src/render/DiffView";
+import { oldContents, newContents, samplePatch } from "./diffs";
+
+const fileDiff = parseDiffFromFile(
+  { name: "src/demo/calc.ts", contents: oldContents },
+  { name: "src/demo/calc.ts", contents: newContents }
+);
+
+function Toggle({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.toggle, active ? styles.toggleActive : null]}
+    >
+      <Text style={[styles.toggleText, active ? styles.toggleTextActive : null]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function Demo() {
+  const systemScheme = useColorScheme() ?? "light";
+  const [source, setSource] = useState<"patch" | "files">("patch");
+  const [diffStyle, setDiffStyle] = useState<"unified" | "split">("unified");
+  const [expandUnchanged, setExpandUnchanged] = useState(true);
+
+  const diff = useMemo(
+    () => (source === "patch" ? samplePatch : fileDiff),
+    [source]
+  );
+  const syntaxTheme = systemScheme === "dark" ? "github-dark" : "github-light";
+
+  return (
+    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <Text style={styles.title}>react-native-diff</Text>
+      <Text style={styles.subtitle}>Expo SDK 57 · Shiki + JSI/vOSM Oniguruma</Text>
+
+      <View style={styles.controls}>
+        <Toggle label="patch" active={source === "patch"} onPress={() => setSource("patch")} />
+        <Toggle label="full-file" active={source === "files"} onPress={() => setSource("files")} />
+        <Toggle label="unified" active={diffStyle === "unified"} onPress={() => setDiffStyle("unified")} />
+        <Toggle label="split" active={diffStyle === "split"} onPress={() => setDiffStyle("split")} />
+        <Toggle
+          label="expand"
+          active={expandUnchanged}
+          onPress={() => setExpandUnchanged((v) => !v)}
+        />
+      </View>
+
+      <Text style={styles.path}>{source === "patch" ? "patch input" : "src/demo/calc.ts (before/after)"}</Text>
+
+      <View style={styles.diff}>
+        <DiffView
+          diff={diff}
+          diffStyle={diffStyle}
+          expandUnchanged={expandUnchanged}
+          scheme={systemScheme === "dark" ? "dark" : "light"}
+          syntaxTheme={syntaxTheme}
+          wrapLines={false}
+          showLineNumbers
+        />
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  content: { padding: 12, gap: 10 },
+  title: { fontSize: 22, fontWeight: "700" },
+  subtitle: { fontSize: 13, opacity: 0.6 },
+  controls: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  toggle: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#888",
+  },
+  toggleActive: { backgroundColor: "#2f6feb", borderColor: "#2f6feb" },
+  toggleText: { fontSize: 13 },
+  toggleTextActive: { color: "#fff" },
+  path: { fontSize: 12, opacity: 0.6 },
+  diff: { borderWidth: 1, borderColor: "rgba(128,128,128,0.35)", borderRadius: 8, overflow: "hidden" },
+});

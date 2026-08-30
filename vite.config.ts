@@ -11,10 +11,13 @@ export default defineConfig({
     exports: true,
   },
   lint: {
+    ignorePatterns: ["example-expo/**", "dist/**", "node_modules/**"],
     options: {
       typeAware: true,
       typeCheck: true,
     },
   },
-  fmt: {},
+  fmt: {
+    ignorePatterns: ["example-expo/**", "dist/**"],
+  },
 });

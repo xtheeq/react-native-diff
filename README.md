@@ -163,6 +163,21 @@ import { LruCache, composeCacheKey, processFile } from "react-native-diff";
   start/count into its consumed-file range; `HunkExpansionRegion` describes a
   user-expanded slice of a collapsed gap.
 
+## Example app
+
+[`example-expo/`](./example-expo) is a runnable Expo SDK 57 app (created with
+`create-expo-app`, blank-typescript) demonstrating the RN surface — patch and
+full-file inputs, unified/split toggle, expand/collapse, scheme-aware themes,
+with both the native JSI engine and the web WASM fallback. It imports the
+library from source; see its `README.md`.
+
+```sh
+vp install        # installs all workspace deps (library + example)
+cd example-expo
+pnpm web          # web (WASM fallback)
+pnpm android      # device/emulator (New Architecture required)
+```
+
 ## Development
 
 Prerequisites: Node (managed by Vite+), pnpm.
@@ -173,6 +188,10 @@ vp test       # unit tests (vitest)
 vp check      # format + lint + type-check (oxfmt / oxlint / tsgolint)
 vp pack       # build the library (tsdown → dist/)
 ```
+
+Root `vp check`/`vp test` ignore `example-expo/**` (it typechecks and bundles
+against its own Expo toolchain with `pnpm -F example-expo typecheck` /
+`expo export --platform android|web`).
 
 Tests are fixture-driven. `tests/helpers/invariant.ts` carries the hunk-geometry
 invariant checker: every fixture (including large synthetic patches) must
