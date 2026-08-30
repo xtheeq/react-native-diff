@@ -5,15 +5,16 @@ highlighted unified/split diffs with word-level change highlighting, collapsed
 context, line selection, and annotations — powered by Shiki + the JSI Oniguruma
 engine. See [`GUIDE.md`](./GUIDE.md) for the full engineering guide.
 
-> **Status: Phase 2+ (pure core + rows + decorations + Shiki-bridge units).**
-> This release contains the diff _model_, the hand-rolled _patch parser_, the
-> _full-file diffing_ entry point, the _row iteration model_ (`computeDiffRows`,
-> both split and unified, with collapse/expand bookkeeping), _word/char
-> decorators_ (`computeLineDiffDecorations`), the Shiki-bridge pure units
-> (_tokens×decorations intersection_, _language resolver_, _theme tokens_).
-> Rendering (RN components + the highlighter provider) lands in the next phase.
-> Everything here is pure TypeScript with no react-native imports, so it runs
-> and tests anywhere.
+> **Status: Phase 3 — RN rendering surface (thin view + logic tests).**
+> This release contains the pure core (_model_, _parser_, _rows_,
+> _decorations_, Shiki-bridge units) **plus** the RN layer: the highlighter
+> manager/provider (`createHighlighterManager`, `DiffHighlighterProvider`),
+> theme provider, unified + split `DiffView`/`DiffRow`/`DiffSeparatorRow`, and
+> the whole-side batched tokenize pipeline with word-mark intersections.
+> Per the revised plan, the components stay thin (all visual decisions are
+> pure, unit-tested logic); the RTL render-render tests, builder-bob output,
+> and the `react-native-diff/react-native` subpath land at release prep, with
+> line selection (v0.3), virtualization (v0.4), and example apps to follow.
 
 ## Install
 
@@ -110,7 +111,44 @@ const marks = computeLineDiffDecorations("const b = 2", "const b = 3", {
 for coarser, prettier marks. Returns `null` when skipped (`none`, or a line
 longer than `maxLineDiffLength`).
 
-### Model & cache
+### Render a diff (React Native)
+
+Peers to install in the host app (New Architecture required for the native
+JSI engine):
+
+```sh
+pnpm add @shikijs/core react-native-shiki-engine
+pnpm add @shikijs/langs @shikijs/themes   # grammars + themes you want to ship
+```
+
+```tsx
+import typescript from "@shikijs/langs/typescript";
+import js from "@shikijs/langs/javascript";
+import githubDark from "@shikijs/themes/github-dark";
+import githubLight from "@shikijs/themes/github-light";
+import { DiffHighlighterProvider, DiffView } from "react-native-diff/react-native";
+
+function App() {
+  return (
+    <DiffHighlighterProvider langs={[typescript, js]} themes={[githubDark, githubLight]}>
+      <DiffView
+        diff={patchStringOrDiffFile}
+        diffStyle="unified" // or 'split'
+        scheme="system" // 'light' | 'dark' | 'system'
+        syntaxTheme="github-dark" // shiki theme name for token colors
+      />
+    </DiffHighlighterProvider>
+  );
+}
+```
+
+`DiffView` accepts a parsed `DiffFile` or a raw patch string (parsed + LRU
+cached), memoizes `computeDiffRows`, batches per-side tokenization with
+multi-line grammar state, and renders word-level marks via
+`computeLineDiffDecorations` × `intersectDecorationsWithTokens`. Without a
+highlighter (or before `initialize()`), rows degrade to plain text.
+
+## Model & cache
 
 ```ts
 import { LruCache, composeCacheKey, processFile } from "react-native-diff";
@@ -143,15 +181,19 @@ compact snapshot digests.
 
 ## Limitations
 
-- No rendering yet (components, themes, selection, annotations land in later
-  phases).
+- **Rendering is thin-view:** components are present but their render-layer
+  tests (RTL/`react-test-renderer`) and the `react-native-diff/react-native`
+  subpath + builder-bob build output are deferred to release prep — everything
+  downstream of the JSX is pure and unit-tested.
+- **Selection/annotations (v0.3) and FlatList virtualization (v0.4) not yet
+  implemented**; `onSelectionChange`/`virtualize`/`rowHeight` props are
+  reserved placeholders.
 - `parsePatchFiles` returns patch-local line arrays for patch input
   (`isPartial === true`) — those diffs cannot expand collapsed context; use
   `parseDiffFromFile` to get full-file context.
-- `computeDiffRows` slices windowed output in final-row space; true windowed
-  iteration (line-row space) arrives with virtualization (v0.4).
-- React Native New Architecture is required once the highlighter (JSI
-  Oniguruma) phase lands.
+- React Native **New Architecture is required** for the JSI Oniguruma engine;
+  the provider rejects with a clear error when the engine is unavailable.
+  Tokenization degrades to plain text when no initialized highlighter exists.
 
 ## License
 

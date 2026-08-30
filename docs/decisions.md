@@ -69,4 +69,31 @@ against the reference sources at `/home/atheeq/src/pierre` (`@pierre/diffs`
   carries the geometry invariant checker and is run against every fixture —
   the highest-value regression net (the guide's parser is the risky phase).
 - `vp check` (format + lint + type-check) and `vp pack` are the CI gate; both
-  are green (`vp check`, 119 unit tests, dist build).
+  are green (`vp check`, 139 unit tests across 14 files, dist build).
+
+## Phase 3 — RN rendering surface (revisions applied during execution)
+
+- **Version base = Expo SDK 57** (per request; verified in
+  `/home/atheeq/src/expo` `templates/expo-template-default`): react 19.2.3,
+  react-native 0.87.0, @types/react ~19.2.2. Shiki ^4.4.3, engine ^0.3.12.
+- **Thin components + pure logic tests.** Every visual decision
+  (`render/logic.ts`), decoration/row computation (`render/rendering.ts`), and
+  the batched tokenize pipeline (`render/tokenize-pipeline.ts`) is pure,
+  unit-tested in node. The RN components (`DiffRow`, `DiffSeparatorRow`,
+  `DiffView`) are mechanical JSX over the logic.
+- **RTL render-render tests and builder-bob output deferred to release prep**
+  (deliberately postponed per plan review request).
+- **Published `react-native-shiki-engine` v0.3.12 API differs from the local
+  source** (`/home/atheeq/src/react-native-shiki-engine`): the published build
+  exports only `createNativeEngine`/`isNativeEngineAvailable`/`Spec`,
+  `createNativeEngine({ maxCacheSize })`, and no `attachMemoryPressureHandler`.
+  The provider targets the **published** API; `attachMemoryPressureHandler`
+  will be adopted if/when the engine publishes it.
+- **`@shikijs/langs/*` modules export `LanguageRegistration[]`** (not a single
+  registration). `HighlighterManagerDeps` / `DiffHighlighterProviderProps` use
+  `LanguageInput[]`/`ThemeInput[]` (which accept the array form), and type-safe
+  rendering keeps the native engine behind an injected factory so tests run on
+  `@shikijs/engine-javascript` without any device.
+- **`codeToTokensBase` is synchronous** on a fine-grained
+  `createHighlighterCore` instance (the `Promise` overload belongs to the
+  lazy singleton-shorthand API), matching the guide §10.2 usage.

@@ -155,3 +155,23 @@ src/
   guard bails verified.
 - Pure-core suites remain green (no behavior regression); decisions doc
   updated.
+
+## Update log
+
+- **2026-08 (plan→execution, per review):** deps pinned to **Expo SDK 57** (react
+  19.2.3, RN 0.87.0, shiki ^4.4.3, engine ^0.3.12). Decided to **defer the
+  builder-bob switch and the RTL render-render tests to release prep**; ship
+  thin components + pure logic tests now. Discovered the **published** engine
+  v0.3.12 API (`createNativeEngine({ maxCacheSize })`, no
+  `attachMemoryPressureHandler`) differs from the local source — the provider
+  targets the published API. `@shikijs/langs/*` default exports are
+  `LanguageRegistration[]`, so manager/provider types use `LanguageInput[]` /
+  `ThemeInput[]`. Confirmed `codeToTokensBase` is sync on a fine-grained
+  `createHighlighterCore`.
+- Executed: highlighter manager/provider, theme provider, unified + split
+  `DiffView`/`DiffRow`/`DiffSeparatorRow`, batched per-side tokenize pipeline
+  (multi-line grammar state) with word-mark intersection, guards
+  (`tokenizeMaxLineLength`, `maxLineDiffLength`, plain fallback), 20 new unit
+  tests (real Shiki via `@shikijs/engine-javascript` in node). Remaining from
+  this phase's original plan: builder-bob + subpath wiring, RTL render tests,
+  example apps — deferred to release prep.

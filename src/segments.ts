@@ -42,8 +42,8 @@ export interface TokenSegment {
  *   additions side, `removed` for the deletions side).
  */
 export function intersectDecorationsWithTokens(
-  tokens: TokenLike[],
-  decorations: DecorativeRange[],
+  tokens: readonly TokenLike[],
+  decorations: readonly DecorativeRange[],
   diffMark: "added" | "removed",
 ): TokenSegment[] {
   const ranges = normalizeRanges(decorations);
@@ -95,7 +95,7 @@ function makeSegment(
 }
 
 /** Sorts and merges decoration ranges so overlaps never double-emit. */
-function normalizeRanges(decorations: DecorativeRange[]): DecorativeRange[] {
+function normalizeRanges(decorations: readonly DecorativeRange[]): DecorativeRange[] {
   if (decorations.length === 0) {
     return [];
   }

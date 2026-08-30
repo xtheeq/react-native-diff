@@ -1,0 +1,78 @@
+import { describe, expect, test } from "vite-plus/test";
+
+import {
+  computeLineDecorations,
+  plainTextSegments,
+  tokenizeSideLines,
+  type TokenizeFn,
+} from "../src/render/tokenize-pipeline";
+
+/** A deterministic tokenizer: one token per line, each with a fixed color. */
+const fakeTokenize: TokenizeFn = (code) => {
+  const lines = code.split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") {
+    lines.pop(); // Shiki drops the trailing empty line for a trailing \n
+  }
+  return lines.map((line) => [{ content: line, color: "#123", offset: 0, fontStyle: 0 }]);
+};
+
+const CONFIG = { lang: "ts", theme: "github-dark" };
+
+describe("tokenizeSideLines", () => {
+  test("batches lines and slices tokens back to source indexes", () => {
+    const sourceLines = ["aaa\n", "bbb\n", "ccc\n"];
+    const rendered = tokenizeSideLines(sourceLines, [0, 1, 2], fakeTokenize, CONFIG, undefined);
+    expect(rendered).toEqual([
+      { sourceIndex: 0, segments: [{ text: "aaa", color: "#123", fontStyle: 0, diffMark: null }] },
+      { sourceIndex: 1, segments: [{ text: "bbb", color: "#123", fontStyle: 0, diffMark: null }] },
+      { sourceIndex: 2, segments: [{ text: "ccc", color: "#123", fontStyle: 0, diffMark: null }] },
+    ]);
+  });
+
+  test("tolerates a missing trailing newline on the final line", () => {
+    const sourceLines = ["aaa\n", "bbb"];
+    const rendered = tokenizeSideLines(sourceLines, [0, 1], fakeTokenize, CONFIG, undefined);
+    expect(rendered.map((r) => r.segments.map((s) => s.text).join(""))).toEqual(["aaa", "bbb"]);
+  });
+
+  test("over-long lines render as plain text while the rest stay tokenized", () => {
+    const long = "x".repeat(500);
+    const sourceLines = ["short\n", `${long}\n`];
+    const rendered = tokenizeSideLines(
+      sourceLines,
+      [0, 1],
+      fakeTokenize,
+      { ...CONFIG, tokenizeMaxLineLength: 100 },
+      undefined,
+    );
+    expect(rendered[0].segments[0].color).toBe("#123");
+    expect(rendered[1]).toEqual({
+      sourceIndex: 1,
+      segments: plainTextSegments(`${long}\n`),
+    });
+  });
+
+  test("intersects decorations and applies the side diffMark", () => {
+    const sourceLines = ["hello\n"];
+    const rendered = tokenizeSideLines(sourceLines, [0], fakeTokenize, CONFIG, "removed", () => [
+      { start: 1, length: 3 },
+    ]);
+    expect(rendered[0].segments).toEqual([
+      { text: "h", color: "#123", fontStyle: 0, diffMark: null },
+      { text: "ell", color: "#123", fontStyle: 0, diffMark: "removed" },
+      { text: "o", color: "#123", fontStyle: 0, diffMark: null },
+    ]);
+  });
+
+  test("falls back to plain text when no tokens are produced", () => {
+    const sourceLines = ["raw text\n"];
+    const noTokens: TokenizeFn = () => [];
+    const rendered = tokenizeSideLines(sourceLines, [0], noTokens, CONFIG, undefined);
+    expect(rendered[0].segments).toEqual(plainTextSegments("raw text\n"));
+  });
+
+  test("computeLineDecorations honors lineDiffType none", () => {
+    expect(computeLineDecorations("a", "b", { ...CONFIG, lineDiffType: "none" })).toBeNull();
+    expect(computeLineDecorations("a", "b", CONFIG)?.deletions).toEqual([{ start: 0, length: 1 }]);
+  });
+});
