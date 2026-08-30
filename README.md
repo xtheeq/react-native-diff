@@ -5,11 +5,12 @@ highlighted unified/split diffs with word-level change highlighting, collapsed
 context, line selection, and annotations — powered by Shiki + the JSI Oniguruma
 engine. See [`GUIDE.md`](./GUIDE.md) for the full engineering guide.
 
-> **Status: Phase 1 (pure core).** This release contains the diff _model_,
-> the hand-rolled _patch parser_, and the _full-file diffing_ entry point.
-> Rendering (RN components, highlighting, themes, selection) lands in later
-> phases. Everything in this layer is pure TypeScript with no react-native
-> imports, so it runs and tests anywhere.
+> **Status: Phase 2 (pure core + row model).** This release contains the diff
+> _model_, the hand-rolled _patch parser_, the _full-file diffing_ entry point,
+> and the _row iteration model_ (`computeDiffRows`, both split and unified,
+> with collapse/expand bookkeeping). Rendering (RN components, highlighting,
+> themes, selection) lands in later phases. Everything in this layer is pure
+> TypeScript with no react-native imports, so it runs and tests anywhere.
 
 ## Install
 
@@ -63,6 +64,31 @@ const diff = parseDiffFromFile(
 // so collapsed context can expand later.
 ```
 
+### Rows (rendered diff rows)
+
+```ts
+import { computeDiffRows } from "react-native-diff";
+
+// Convert a parsed DiffFile into flat, dense DiffRow[] for a render list.
+const rows = computeDiffRows(diff, {
+  diffStyle: "unified", // or 'split'
+  expandUnchanged: true, // false => collapse unchanged gaps
+  collapsedContextThreshold: 1,
+  expandedRegions: new Map([[1, { fromStart: 2, fromEnd: 2 }]]),
+});
+```
+
+- `DiffRow` = `DiffLineRow | DiffSeparatorRow` (a `DiffExpansionRow` kind is
+  reserved for future affordances).
+- Each line row carries per-column `LineCell`s (`deletion`/`addition`) with the
+  1-based `lineNumber`, 0-based `lineIndex` into the file's line arrays, the
+  rendered line type, dense `unifiedRow`/`splitRow` indices, and `noEOFCR`.
+- Split change rows pair `max(additions, deletions)` rows; the shorter side's
+  cell is `undefined` (an empty buffer column).
+- Collapsed unchanged gaps produce one `separator` row with `collapsedUp` /
+  `collapsedDown` counts and `expandable` (false for partial patches).
+- `startRow`/`rowCount` slice the returned array in final row space.
+
 ### Model & cache
 
 ```ts
@@ -74,6 +100,9 @@ import { LruCache, composeCacheKey, processFile } from "react-native-diff";
 - `LruCache` is a small LRU (default 32 entries) for parse/render caches;
   `composeCacheKey` builds collision-free keys. Cache invalidation is call-site
   responsibility — never mutate a cached model without supplying a fresh key.
+- `getHunkSideStartBoundary` / `getHunkSideEndBoundary` convert a hunk side's
+  start/count into its consumed-file range; `HunkExpansionRegion` describes a
+  user-expanded slice of a collapsed gap.
 
 ## Development
 
@@ -91,11 +120,15 @@ invariant checker: every fixture (including large synthetic patches) must
 produce zero cross-field inconsistencies, and `tests/helpers/digest.ts` offers
 compact snapshot digests.
 
-## Limitations (phase 1)
+## Limitations
 
-- No rendering yet (components, themes, selection, annotations land in v0.2+).
+- No rendering yet (components, themes, selection, annotations land in later
+  phases).
 - `parsePatchFiles` returns patch-local line arrays for patch input
-  (`isPartial === true`); use `parseDiffFromFile` to get full-file context.
+  (`isPartial === true`) — those diffs cannot expand collapsed context; use
+  `parseDiffFromFile` to get full-file context.
+- `computeDiffRows` slices windowed output in final-row space; true windowed
+  iteration (line-row space) arrives with virtualization (v0.4).
 - React Native New Architecture is required once the highlighter (JSI
   Oniguruma) phase lands.
 
