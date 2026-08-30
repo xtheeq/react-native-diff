@@ -5,16 +5,16 @@ highlighted unified/split diffs with word-level change highlighting, collapsed
 context, line selection, and annotations — powered by Shiki + the JSI Oniguruma
 engine. See [`GUIDE.md`](./GUIDE.md) for the full engineering guide.
 
-> **Status: Phase 3 — RN rendering surface (thin view + logic tests).**
-> This release contains the pure core (_model_, _parser_, _rows_,
-> _decorations_, Shiki-bridge units) **plus** the RN layer: the highlighter
-> manager/provider (`createHighlighterManager`, `DiffHighlighterProvider`),
-> theme provider, unified + split `DiffView`/`DiffRow`/`DiffSeparatorRow`, and
-> the whole-side batched tokenize pipeline with word-mark intersections.
-> Per the revised plan, the components stay thin (all visual decisions are
-> pure, unit-tested logic); the RTL render-render tests, builder-bob output,
-> and the `react-native-diff/react-native` subpath land at release prep, with
-> line selection (v0.3), virtualization (v0.4), and example apps to follow.
+> **Status: Phase 3 + v0.3 interactivity.** This release contains the pure core
+> (_model_, _parser_, _rows_, _decorations_, Shiki-bridge units), the RN
+> rendering surface (`DiffHighlighterProvider`, theme provider, unified + split
+> `DiffView`/`DiffRow`/`DiffSeparatorRow`, batched tokenize pipeline with word
+> marks), and **v0.3 interactivity** (_line selection_ — tap/long-press, hunk
+> _expansion_ state, and a line-_annotation_ render API). Per the revised plan,
+> components stay thin (all visual/selection decisions are pure, unit-tested
+> logic); RTL render tests, builder-bob output, and the
+> `react-native-diff/react-native` subpath land at release prep. Virtualization
+> (v0.4) and example `example/` (bare RN) remain ahead.
 
 ## Install
 
@@ -151,6 +151,34 @@ its context value; views render plain text until the highlighter is ready, then
 upgrade to syntax-colored tokens. If the JSI engine is unavailable, rendering
 stays plain (availability over perfection).
 
+**Interactivity (v0.3):**
+
+```tsx
+import { DiffLineAnnotation, LineSelection } from "react-native-diff";
+
+<DiffView
+  diff={diff}
+  selectable
+  onSelectionChange={(selection: LineSelection | null) => setSelection(selection)}
+  expandedRegions={regions} // optional controlled expansion state
+  onExpandChange={(regions) => setRegions(regions)} // separator ▲/▼ expansions
+  annotations={[
+    {
+      side: "additions",
+      lineNumber: 4,
+      key: "sig",
+      render: () => <Text>💬 signature changed</Text>,
+    },
+  ]}
+/>;
+```
+
+Line selection is **side-specific** (`LineSelection.side` ∈
+`deletions | additions`, 1-based inclusive `start`/`end`) so selections map
+straight back to real file lines. Tap selects a line; long-press extends.
+Hunk separators expand via `expandRegion` bookkeeping, and `render`-based
+annotations (or file-level `lineNumber: 0`) render beneath their rows.
+
 ## Model & cache
 
 ```ts
@@ -207,9 +235,10 @@ compact snapshot digests.
   tests (RTL/`react-test-renderer`) and the `react-native-diff/react-native`
   subpath + builder-bob build output are deferred to release prep — everything
   downstream of the JSX is pure and unit-tested.
-- **Selection/annotations (v0.3) and FlatList virtualization (v0.4) not yet
-  implemented**; `onSelectionChange`/`virtualize`/`rowHeight` props are
-  reserved placeholders.
+- **Line selection / annotations (v0.3): not yet implemented**; `onSelectionChange`
+  / `onExpandChange` now work, but multi-line drag selection and the imperative
+  `clearSelection()` ref are covered by the pure primitives; RTL render tests
+  for them come at release prep.
 - `parsePatchFiles` returns patch-local line arrays for patch input
   (`isPartial === true`) — those diffs cannot expand collapsed context; use
   `parseDiffFromFile` to get full-file context.

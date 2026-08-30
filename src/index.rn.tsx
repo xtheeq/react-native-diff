@@ -25,3 +25,9 @@ export { DiffRow } from "./render/DiffRow";
 export type { DiffRowProps } from "./render/DiffRow";
 export { DiffSeparatorRow } from "./render/DiffSeparatorRow";
 export type { DiffSeparatorRowProps } from "./render/DiffSeparatorRow";
+export { useLineSelection } from "./render/useLineSelection";
+export type {
+  LineSelectionHandlers,
+  SelectionMode,
+  UseLineSelectionOptions,
+} from "./render/useLineSelection";

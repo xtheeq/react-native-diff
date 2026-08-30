@@ -55,3 +55,21 @@ export type { TokenLike, TokenSegment } from "./segments";
 export { EXTENSION_TO_LANGUAGE, getFiletypeFromFileName, isPlainLanguage } from "./language";
 export { darkDiffTheme, lightDiffTheme, mergeDiffThemes } from "./themes";
 export type { DiffTheme, DiffThemeColors, DiffThemeTypography } from "./themes";
+export {
+  collapseAllRegions,
+  expandRegion,
+  fullyExpandRegion,
+  DEFAULT_EXPAND_STEP,
+} from "./expansion";
+export type { ExpansionDirection } from "./expansion";
+export {
+  containsLine,
+  extendSelection,
+  isCellSelected,
+  isRowSelected,
+  normalizeSelection,
+  selectedSideOfCell,
+} from "./selection";
+export type { LineSelection, SelectionSide } from "./selection";
+export { annotationKey, annotationsForRow, fileLevelAnnotations } from "./annotations";
+export type { AnnotationSide, DiffLineAnnotation } from "./annotations";

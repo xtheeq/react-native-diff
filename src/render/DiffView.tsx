@@ -1,6 +1,13 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ScrollView, useColorScheme, View } from "react-native";
 
+import {
+  fileLevelAnnotations,
+  annotationsForRow,
+  annotationKey,
+  type DiffLineAnnotation,
+} from "../annotations";
+import { expandRegion, type ExpansionDirection } from "../expansion";
 import type { DiffFile } from "../model";
 import { getFiletypeFromFileName, isPlainLanguage } from "../language";
 import type { DiffRow as DiffRowModel, HunkExpansionRegion } from "../rows";
@@ -11,9 +18,11 @@ import {
   type DeepPartial,
   type DiffTheme,
 } from "../themes";
+import type { LineSelection } from "../selection";
 import type { LineDiffType } from "../word-diff";
 import { useDiffModel, useDiffRows } from "./hooks";
 import { useSideSegments } from "./useSideSegments";
+import { useLineSelection } from "./useLineSelection";
 import { DiffRow } from "./DiffRow";
 import { DiffSeparatorRow } from "./DiffSeparatorRow";
 import { isLineRow } from "./logic";
@@ -27,8 +36,12 @@ export interface DiffViewProps {
   diffStyle?: "unified" | "split";
   /** Show all unchanged context. Defaults to true. */
   expandUnchanged?: boolean;
-  /** User expansion slices for gapped hunks in collapse mode. */
+  /**
+   * Controlled expansion state (hunk gaps revealed). When omitted, DiffView
+   * keeps internal state and reports changes via `onExpandChange`.
+   */
   expandedRegions?: Map<number, HunkExpansionRegion>;
+  onExpandChange?: (regions: Map<number, HunkExpansionRegion>) => void;
   /** Chrome color/typography overrides over the built-in pair (GUIDE §12). */
   theme?: DeepPartial<DiffTheme>;
   /** Scheme resolution; `'system'` follows `useColorScheme`. */
@@ -44,9 +57,14 @@ export interface DiffViewProps {
   /** Wrap long lines (true) or clip to one line (false). Defaults to true. */
   wrapLines?: boolean;
   showLineNumbers?: boolean;
+  /** Enable line selection gestures (tap = select line, long-press = extend). */
+  selectable?: boolean;
+  /** Controlled selection; when omitted, internal state is used. */
+  selection?: LineSelection | null;
+  onSelectionChange?: (selection: LineSelection | null) => void;
+  /** Line annotations rendered beneath their rows (GUIDE §13). */
+  annotations?: DiffLineAnnotation[];
   onChangePress?: (row: DiffRowModel) => void;
-  /** Reserved for selection support (v0.3). */
-  onSelectionChange?: (selection: unknown) => void;
   /** Reserved for FlatList virtualization (v0.4). */
   virtualize?: boolean;
   /** Fixed row height for virtualization bookkeeping (v0.4). */
@@ -61,15 +79,16 @@ export interface DiffViewProps {
 const DEFAULT_SYNTAX_THEME = { light: "github-light", dark: "github-dark" } as const;
 
 /**
- * Orchestrates a diff's render list (GUIDE §11.1). Resolves the theme +
- * scheme itself, memoizes row computation, batches side tokenization, and
- * maps `DiffRow`s onto thin `DiffRow`/`DiffSeparatorRow` views.
+ * Orchestrates a diff's render list (GUIDE §11.1, §13). Resolves the theme +
+ * scheme, memoizes rows (with expansion state), batches side tokenization,
+ * and drives selection + hunk-expansion interactivity.
  */
 export function DiffView({
   diff,
   diffStyle = "unified",
   expandUnchanged = true,
   expandedRegions,
+  onExpandChange,
   theme,
   scheme = "system",
   languageOverride,
@@ -79,12 +98,31 @@ export function DiffView({
   tokenizeMaxLineLength,
   wrapLines = true,
   showLineNumbers = true,
+  selectable,
+  selection,
+  onSelectionChange,
+  annotations,
   onChangePress,
   renderHunkHeader,
   renderFileHeader,
 }: DiffViewProps) {
   const file = useDiffModel(diff);
-  const rows = useDiffRows(file, { diffStyle, expandUnchanged, expandedRegions });
+
+  const [internalRegions, setInternalRegions] = useState<Map<number, HunkExpansionRegion>>(
+    () => new Map(),
+  );
+  const regions = expandedRegions !== undefined ? expandedRegions : internalRegions;
+
+  const rows = useDiffRows(file, {
+    diffStyle,
+    expandUnchanged,
+    expandedRegions: regions,
+  });
+
+  const lineSelection = useLineSelection({
+    selection,
+    onSelectionChange,
+  });
 
   const systemScheme = useColorScheme() ?? "light";
   const resolvedScheme =
@@ -106,11 +144,55 @@ export function DiffView({
     tokenizeMaxLineLength,
   });
 
+  const handleExpand = (
+    row: Extract<DiffRowModel, { kind: "separator" }>,
+    direction: ExpansionDirection,
+  ) => {
+    const next = expandRegion(regions, row.hunkIndex, direction);
+    if (expandedRegions === undefined) {
+      setInternalRegions(next);
+    }
+    onExpandChange?.(next);
+  };
+
+  const isSelectable = selectable === true;
+  const fileAnns = annotations ?? [];
+  const topAnnotations = file != null ? fileLevelAnnotations(fileAnns) : [];
+
   return (
     <ScrollView horizontal={false} style={styles.scroll}>
       {renderFileHeader != null && file != null ? renderFileHeader(file) : null}
+      {file != null && topAnnotations.length > 0
+        ? topAnnotations.map((annotation, index) => (
+            <View key={annotationKey(annotation, index)}>
+              {annotation.render?.({
+                file,
+                side: annotation.side,
+                lineNumber: annotation.lineNumber,
+                metadata: annotation.metadata,
+              })}
+            </View>
+          ))
+        : null}
       {rows.map((row, index) => {
         if (isLineRow(row)) {
+          const rowAnnotations = file != null ? annotationsForRow(row, fileAnns) : [];
+          const annotationNode =
+            rowAnnotations.length > 0 && file != null ? (
+              <>
+                {rowAnnotations.map((annotation, annotationIndex) => (
+                  <View key={annotationKey(annotation, annotationIndex)}>
+                    {annotation.render?.({
+                      file,
+                      side: annotation.side,
+                      lineNumber: annotation.lineNumber,
+                      metadata: annotation.metadata,
+                    })}
+                  </View>
+                ))}
+              </>
+            ) : undefined;
+
           return (
             <DiffRow
               key={index}
@@ -126,12 +208,19 @@ export function DiffView({
               additionSegments={segments.additions.get(row.addition?.lineIndex ?? -1)}
               showLineNumbers={showLineNumbers}
               wrapLines={wrapLines}
+              selection={isSelectable ? lineSelection.selection : undefined}
+              onSelectCell={
+                isSelectable ? (cell, mode) => lineSelection.selectCell(cell, mode) : undefined
+              }
               onPress={onChangePress}
+              annotations={annotationNode}
             />
           );
         }
         if (row.kind === "separator") {
-          const fallback = <DiffSeparatorRow row={row} theme={chromeTheme} />;
+          const fallback = (
+            <DiffSeparatorRow row={row} theme={chromeTheme} onExpand={handleExpand} />
+          );
           return (
             <View key={index}>
               {renderHunkHeader != null ? renderHunkHeader(row, fallback) : fallback}

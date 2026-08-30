@@ -1,8 +1,11 @@
+import { type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import type { DiffLineRow } from "../rows";
+import type { DiffLineRow, LineCell } from "../rows";
 import type { TokenSegment } from "../segments";
 import type { DiffTheme } from "../themes";
+import { isCellSelected, type LineSelection } from "../selection";
+import type { SelectionMode } from "./useLineSelection";
 import {
   cellSign,
   hasNoEofMarker,
@@ -24,7 +27,13 @@ export interface DiffRowProps {
   additionSegments?: TokenSegment[];
   showLineNumbers: boolean;
   wrapLines: boolean;
+  /** Active selection for selection styling + gesture wiring. */
+  selection?: LineSelection | null;
+  /** Fired for tap ('tap') / long-press ('extend') on a cell. */
+  onSelectCell?: (cell: LineCell, mode: SelectionMode) => void;
   onPress?: (row: DiffLineRow) => void;
+  /** Host-rendered annotation block(s) to render beneath this row. */
+  annotations?: ReactNode;
 }
 
 function SegmentText({
@@ -63,8 +72,8 @@ function SegmentText({
   );
 }
 
-function GutterNumber({ number }: { number?: number }) {
-  return <Text style={styles.gutterNumber}>{number == null ? " " : number}</Text>;
+function GutterNumber({ number, color }: { number?: number; color: string }) {
+  return <Text style={[styles.gutterNumber, { color }]}>{number == null ? " " : number}</Text>;
 }
 
 function NoEofMarker({ color }: { color: string }) {
@@ -73,7 +82,7 @@ function NoEofMarker({ color }: { color: string }) {
 
 /**
  * Renders one diff line row. Thin: every visual decision comes from
- * `render/logic.ts` (pure, unit-tested).
+ * `render/logic.ts` + `selection.ts` (pure, unit-tested).
  */
 export function DiffRow({
   row,
@@ -84,96 +93,183 @@ export function DiffRow({
   additionSegments,
   showLineNumbers,
   wrapLines,
+  selection,
+  onSelectCell,
   onPress,
+  annotations,
 }: DiffRowProps) {
   const background = rowBackgroundColor(row.lineType, theme);
+  const activeSelection = selection ?? null;
+  const selected = isSelectionOnRow(row, activeSelection);
 
-  const content =
-    diffStyle === "unified" ? (
-      <View style={[styles.row, { backgroundColor: background }]}>
+  const commonProps = {
+    numberOfLines: wrapLines ? undefined : 1,
+    style: [styles.codeText],
+  } as const;
+
+  const renderUnified = () => {
+    const gutterSelected = row.deletion != null && isCellSelected(row.deletion, activeSelection);
+    const gutterColor = gutterSelected ? theme.colors.selectionFg : theme.colors.gutterFg;
+    const content = (
+      <View
+        style={[styles.row, { backgroundColor: selected ? theme.colors.selectionBg : background }]}
+      >
         {showLineNumbers ? (
-          <View style={[styles.gutter, { backgroundColor: theme.colors.gutterBg }]}>
-            <GutterNumber number={row.deletion?.lineNumber} />
-            <GutterNumber number={row.addition?.lineNumber} />
+          <View
+            style={[
+              styles.gutter,
+              {
+                backgroundColor: gutterSelected ? theme.colors.selectionBg : theme.colors.gutterBg,
+              },
+            ]}
+          >
+            <GutterNumber number={row.deletion?.lineNumber} color={gutterColor} />
+            <GutterNumber number={row.addition?.lineNumber} color={gutterColor} />
           </View>
         ) : null}
         <Text
           style={[
             styles.sign,
-            { color: rowForegroundColor(row.lineType, theme) ?? theme.colors.hunkFg },
+            { color: selected ? theme.colors.selectionFg : theme.colors.hunkFg },
           ]}
         >
           {unifiedSign(row.lineType)}
         </Text>
-        <View style={styles.codeWrap}>
-          <Text
-            numberOfLines={wrapLines ? undefined : 1}
-            style={[styles.codeText, { color: rowForegroundColor(row.lineType, theme) }]}
-          >
-            <SegmentText
-              segments={segments}
-              theme={theme}
-              fallbackColor={rowForegroundColor(row.lineType, theme)}
-            />
-          </Text>
-        </View>
+        <Text
+          {...commonProps}
+          style={[
+            styles.codeText,
+            {
+              color: selected ? theme.colors.selectionFg : rowForegroundColor(row.lineType, theme),
+            },
+          ]}
+        >
+          <SegmentText
+            segments={segments}
+            theme={theme}
+            fallbackColor={
+              selected ? theme.colors.selectionFg : rowForegroundColor(row.lineType, theme)
+            }
+          />
+        </Text>
         {hasNoEofMarker(row) ? <NoEofMarker color={theme.colors.gutterFg} /> : null}
       </View>
-    ) : (
-      <View style={[styles.row, { backgroundColor: background }]}>
-        <View style={styles.splitColumn}>
-          {showLineNumbers ? (
-            <View style={[styles.gutter, { backgroundColor: theme.colors.gutterBg }]}>
-              <GutterNumber number={row.deletion?.lineNumber} />
-            </View>
-          ) : null}
-          <Text style={[styles.sign, { color: rowForegroundColor("change-deletion", theme) }]}>
-            {row.deletion != null ? cellSign(row.deletion) : " "}
-          </Text>
-          <View style={styles.codeWrap}>
-            <Text
-              numberOfLines={wrapLines ? undefined : 1}
-              style={[styles.codeText, { color: rowForegroundColor("change-deletion", theme) }]}
-            >
-              <SegmentText segments={deletionSegments} theme={theme} />
-            </Text>
+    );
+    return content;
+  };
+
+  const renderColumn = (cell: LineCell | undefined, sideSegments: TokenSegment[] | undefined) => {
+    if (cell == null) {
+      // buffer column: keep vertical breathing room
+      return <View style={styles.splitColumn} />;
+    }
+    const cellSelected = isCellSelected(cell, activeSelection);
+    const color = cellSelected
+      ? theme.colors.selectionFg
+      : cell.side === "deletions"
+        ? rowForegroundColor("change-deletion", theme)
+        : rowForegroundColor("change-addition", theme);
+    const body = (
+      <View style={styles.splitColumn}>
+        {showLineNumbers ? (
+          <View
+            style={[
+              styles.gutter,
+              { backgroundColor: cellSelected ? theme.colors.selectionBg : theme.colors.gutterBg },
+            ]}
+          >
+            <GutterNumber
+              number={cell.lineNumber}
+              color={cellSelected ? theme.colors.selectionFg : theme.colors.gutterFg}
+            />
           </View>
-          {row.deletion?.noEOFCR ? <NoEofMarker color={theme.colors.gutterFg} /> : null}
-        </View>
-        <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
-        <View style={styles.splitColumn}>
-          {showLineNumbers ? (
-            <View style={[styles.gutter, { backgroundColor: theme.colors.gutterBg }]}>
-              <GutterNumber number={row.addition?.lineNumber} />
-            </View>
-          ) : null}
-          <Text style={[styles.sign, { color: rowForegroundColor("change-addition", theme) }]}>
-            {row.addition != null ? cellSign(row.addition) : " "}
+        ) : null}
+        <Text style={[styles.sign, { color }]}>{cellSign(cell)}</Text>
+        <View style={styles.codeWrap}>
+          <Text {...commonProps} style={[styles.codeText, { color }]}>
+            <SegmentText segments={sideSegments} theme={theme} fallbackColor={color} />
           </Text>
-          <View style={styles.codeWrap}>
-            <Text
-              numberOfLines={wrapLines ? undefined : 1}
-              style={[styles.codeText, { color: rowForegroundColor("change-addition", theme) }]}
-            >
-              <SegmentText segments={additionSegments} theme={theme} />
-            </Text>
-          </View>
-          {row.addition?.noEOFCR ? <NoEofMarker color={theme.colors.gutterFg} /> : null}
         </View>
+        {cell.noEOFCR ? <NoEofMarker color={theme.colors.gutterFg} /> : null}
       </View>
     );
+    if (onSelectCell == null) {
+      return body;
+    }
+    return (
+      <Pressable
+        onPress={() => onSelectCell(cell, "tap")}
+        onLongPress={() => onSelectCell(cell, "extend")}
+        style={styles.splitColumnWrapper}
+      >
+        {body}
+      </Pressable>
+    );
+  };
+
+  const renderSplit = () => {
+    const deletionBg =
+      row.deletion != null && isCellSelected(row.deletion, activeSelection)
+        ? theme.colors.selectionBg
+        : background;
+    return (
+      <View style={[styles.row, { backgroundColor: deletionBg }]}>
+        {renderColumn(row.deletion, deletionSegments)}
+        <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
+        {renderColumn(row.addition, additionSegments)}
+      </View>
+    );
+  };
+
+  const content = diffStyle === "unified" ? renderUnified() : renderSplit();
 
   const text = segmentsText((diffStyle === "unified" ? segments : deletionSegments) ?? []);
   const accessibilityLabel = lineAccessibilityLabel(row, text);
 
-  if (onPress == null) {
-    return <View accessibilityLabel={accessibilityLabel}>{content}</View>;
+  let wrapped;
+  if (diffStyle === "unified" && (onPress != null || onSelectCell != null)) {
+    const preferred = row.deletion ?? row.addition;
+    wrapped = (
+      <Pressable
+        accessibilityLabel={accessibilityLabel}
+        onPress={() => {
+          if (onSelectCell != null && preferred != null) {
+            onSelectCell(preferred, "tap");
+          }
+          onPress?.(row);
+        }}
+        onLongPress={
+          onSelectCell != null && preferred != null
+            ? () => onSelectCell(preferred, "extend")
+            : undefined
+        }
+      >
+        {content}
+      </Pressable>
+    );
+  } else {
+    wrapped = <View accessibilityLabel={accessibilityLabel}>{content}</View>;
   }
+
   return (
-    <Pressable accessibilityLabel={accessibilityLabel} onPress={() => onPress(row)}>
-      {content}
-    </Pressable>
+    <View>
+      {wrapped}
+      {annotations != null ? <View style={styles.annotations}>{annotations}</View> : null}
+    </View>
   );
+}
+
+function isSelectionOnRow(row: DiffLineRow, selection: LineSelection | null): boolean {
+  if (selection == null) {
+    return false;
+  }
+  if (row.deletion != null && isCellSelected(row.deletion, selection)) {
+    return true;
+  }
+  if (row.addition != null && isCellSelected(row.addition, selection)) {
+    return true;
+  }
+  return false;
 }
 
 const styles = StyleSheet.create({
@@ -208,6 +304,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
   },
+  splitColumnWrapper: {
+    flex: 1,
+  },
   divider: {
     width: 1,
     alignSelf: "stretch",
@@ -215,5 +314,8 @@ const styles = StyleSheet.create({
   noEof: {
     fontSize: 11,
     fontStyle: "italic",
+  },
+  annotations: {
+    paddingHorizontal: 8,
   },
 });

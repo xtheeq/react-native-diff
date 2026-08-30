@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from "react-native";
 
+import type { DiffLineAnnotation } from "../../src/annotations";
+import type { LineSelection } from "../../src/selection";
 import { parseDiffFromFile } from "../../src/from-content";
 import { DiffView } from "../../src/render/DiffView";
 import { oldContents, newContents, samplePatch } from "./diffs";
@@ -36,6 +38,31 @@ export function Demo() {
   const [source, setSource] = useState<"patch" | "files">("patch");
   const [diffStyle, setDiffStyle] = useState<"unified" | "split">("unified");
   const [expandUnchanged, setExpandUnchanged] = useState(true);
+  const [selection, setSelection] = useState<LineSelection | null>(null);
+
+  const annotations: DiffLineAnnotation[] = useMemo(
+    () => [
+      {
+        side: "deletions",
+        lineNumber: 4,
+        key: "old-sig",
+        render: () => (
+          <Text style={styles.annotation}>💬 old signature (deleted)</Text>
+        ),
+      },
+      {
+        side: "additions",
+        lineNumber: 4,
+        key: "new-sig",
+        render: (ctx) => (
+          <Text style={styles.annotation}>
+            💬 new signature — added on line {ctx.lineNumber}
+          </Text>
+        ),
+      },
+    ],
+    []
+  );
 
   const diff = useMemo(
     () => (source === "patch" ? samplePatch : fileDiff),
@@ -46,7 +73,9 @@ export function Demo() {
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <Text style={styles.title}>react-native-diff</Text>
-      <Text style={styles.subtitle}>Expo SDK 57 · Shiki + JSI/vOSM Oniguruma</Text>
+      <Text style={styles.subtitle}>
+        Expo SDK 57 · unified/split · word marks · selectable rows
+      </Text>
 
       <View style={styles.controls}>
         <Toggle label="patch" active={source === "patch"} onPress={() => setSource("patch")} />
@@ -61,6 +90,12 @@ export function Demo() {
       </View>
 
       <Text style={styles.path}>{source === "patch" ? "patch input" : "src/demo/calc.ts (before/after)"}</Text>
+      <Text style={styles.path}>
+        tap a line to select · long-press to extend
+        {selection
+          ? ` — ${selection.side}: ${selection.start}–${selection.end}`
+          : " — none"}
+      </Text>
 
       <View style={styles.diff}>
         <DiffView
@@ -71,6 +106,9 @@ export function Demo() {
           syntaxTheme={syntaxTheme}
           wrapLines={false}
           showLineNumbers
+          selectable
+          onSelectionChange={setSelection}
+          annotations={source === "files" ? annotations : undefined}
         />
       </View>
     </ScrollView>
@@ -94,5 +132,6 @@ const styles = StyleSheet.create({
   toggleText: { fontSize: 13 },
   toggleTextActive: { color: "#fff" },
   path: { fontSize: 12, opacity: 0.6 },
+  annotation: { fontSize: 12, fontStyle: "italic", opacity: 0.8, paddingVertical: 2 },
   diff: { borderWidth: 1, borderColor: "rgba(128,128,128,0.35)", borderRadius: 8, overflow: "hidden" },
 });
