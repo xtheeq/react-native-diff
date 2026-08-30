@@ -1,3 +1,35 @@
-export function fn() {
-  return "Hello, tsdown!";
-}
+/**
+ * react-native-diff — pure core (phase 1).
+ *
+ * Diff model, hand-rolled patch parser, and full-file diffing entry point.
+ * No react-native imports in this layer; it is unit-testable in any JS
+ * environment (see GUIDE §3).
+ */
+
+export type {
+  ChangeBlock,
+  ContextBlock,
+  DiffFile,
+  DiffFileType,
+  FileContents,
+  Hunk,
+  HunkBlock,
+  HunkLineType,
+  ParsedPatch,
+  ParsePatchOptions,
+  RenderedLineType,
+} from "./model";
+export { composeCacheKey, LruCache } from "./cache";
+export { cleanLastNewline, splitFileContents, splitWithNewlines, trimLineEnd } from "./lines";
+export { parseDiffFromFile } from "./from-content";
+export type { ParseDiffFromFileOptions } from "./from-content";
+export {
+  parsePatch,
+  parsePatchFiles,
+  processFile,
+  processPatch,
+  getHunkSideStartBoundary,
+  getHunkSideEndBoundary,
+} from "./parse-patch";
+export type { ParsePatchFilesOptions, ProcessFileOptions } from "./parse-patch";
+export { realignChangeContentBySimilarity } from "./parse-patch-realign";

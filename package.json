@@ -1,6 +1,8 @@
 {
   "name": "react-native-diff",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "Syntax-highlighted unified/split diff viewer for React Native (pure-core model, patch parser, and full-file diffing).",
+  "license": "MIT",
   "files": [
     "dist"
   ],
@@ -16,6 +18,9 @@
     "check": "vp check",
     "prepublishOnly": "vp run build",
     "prepare": "vp config"
+  },
+  "dependencies": {
+    "diff": "^9.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
