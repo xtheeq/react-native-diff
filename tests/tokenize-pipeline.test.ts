@@ -85,6 +85,25 @@ describe("tokenizeSideLines", () => {
     expect(computeLineDecorations("a", "b", CONFIG)?.deletions).toEqual([{ start: 0, length: 1 }]);
   });
 
+  test("the tokenize budget applies to the side, not to the requested window", () => {
+    const tokenize = vi.fn(fakeTokenize);
+    // Two 61-char lines: the side (122) is over budget, the single-line batch is
+    // not. A per-batch check would highlight this row while scrolling and then
+    // drop it once the prefix grew past the budget, with no way back.
+    const side = [`${"a".repeat(60)}\n`, `${"b".repeat(60)}\n`];
+    const rendered = tokenizeSideLines(
+      side,
+      [0],
+      tokenize,
+      { ...CONFIG, tokenizeMaxLength: 100 },
+      undefined,
+    );
+    expect(tokenize).not.toHaveBeenCalled();
+    expect(rendered[0].segments).toEqual([
+      { text: "a".repeat(60), color: undefined, fontStyle: 0, diffMark: null },
+    ]);
+  });
+
   test("tokenizeMaxLength degrades the whole side to plain without tokenizing", () => {
     const tokenize = vi.fn(fakeTokenize);
     const rendered = tokenizeSideLines(

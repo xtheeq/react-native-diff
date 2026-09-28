@@ -44,6 +44,18 @@ const DEFAULT_TOKENIZE_MAX_LINE_LENGTH = 1000;
 const DEFAULT_MAX_LINE_DIFF_LENGTH = 1000;
 const DEFAULT_TOKENIZE_MAX_LENGTH = 100_000;
 
+/** True once a side's total characters pass the budget (stops early). */
+function exceedsTokenizeBudget(lines: readonly string[], budget: number): boolean {
+  let total = 0;
+  for (const line of lines) {
+    total += line.length;
+    if (total > budget) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Renders one line as a single plain (no mark) segment.
  *
@@ -95,22 +107,22 @@ export function tokenizeSideLines(
     }
   }
 
+  // The budget is a property of the *side*, not of this batch. Deciding per
+  // batch would make a large diff flip to plain text as the tokenization prefix
+  // grows - and since the prefix never shrinks, it would never recover, with
+  // highlighting depending on how far the user had scrolled. Deciding per side
+  // is stable and matches the reference's whole-diff `isDiffMassive` guard.
+  if (exceedsTokenizeBudget(sourceLines, config.tokenizeMaxLength ?? DEFAULT_TOKENIZE_MAX_LENGTH)) {
+    // Massive side: degrade to plain text entirely (availability > perfection).
+    return indexes.map((index) => ({
+      sourceIndex: index,
+      segments: plainTextSegments(sourceLines[index] ?? ""),
+    }));
+  }
+
   // Tokenize the batch (whole-side grammar state preserved).
   let tokenLines: readonly TokenLike[][] = [];
   if (texts.length > 0) {
-    const tokenizeMaxLength = config.tokenizeMaxLength ?? DEFAULT_TOKENIZE_MAX_LENGTH;
-    const totalChars = texts.reduce((sum, text) => sum + text.length, 0);
-    if (totalChars > tokenizeMaxLength) {
-      // Massive side: degrade to plain text entirely (availability > perfection).
-      const results: RenderedLine[] = [];
-      for (const index of indexes) {
-        results.push({
-          sourceIndex: index,
-          segments: plainTextSegments(sourceLines[index] ?? ""),
-        });
-      }
-      return results;
-    }
     tokenLines = tokenize(texts.join(""), lang, theme);
   }
   const batched = toBatchedSegments(
