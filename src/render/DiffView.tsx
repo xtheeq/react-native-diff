@@ -319,7 +319,13 @@ export function DiffView({
   };
 
   const isSelectable = selectable === true;
-  const topAnnotations = file != null ? fileLevelAnnotations(fileAnns) : [];
+  // Memoized so the list props below keep their identity: `buildDiffListProps`
+  // rebuilds every callback it returns, and the list caches resolved row sizes
+  // against those identities.
+  const topAnnotations = useMemo(
+    () => (file == null ? [] : fileLevelAnnotations(fileAnns)),
+    [file, fileAnns],
+  );
 
   const rowSegments = useCallback(
     (side: "deletions" | "additions", lineIndex: number | undefined) => {
@@ -412,22 +418,25 @@ export function DiffView({
     ],
   );
 
-  const header: ReactElement = (
-    <>
-      {renderFileHeader != null && file != null ? renderFileHeader(file) : null}
-      {file != null && topAnnotations.length > 0
-        ? topAnnotations.map((annotation, index) => (
-            <View key={annotationKey(annotation, index)}>
-              {annotation.render?.({
-                file,
-                side: annotation.side,
-                lineNumber: annotation.lineNumber,
-                metadata: annotation.metadata,
-              })}
-            </View>
-          ))
-        : null}
-    </>
+  const header = useMemo<ReactElement>(
+    () => (
+      <>
+        {renderFileHeader != null && file != null ? renderFileHeader(file) : null}
+        {file != null && topAnnotations.length > 0
+          ? topAnnotations.map((annotation, index) => (
+              <View key={annotationKey(annotation, index)}>
+                {annotation.render?.({
+                  file,
+                  side: annotation.side,
+                  lineNumber: annotation.lineNumber,
+                  metadata: annotation.metadata,
+                })}
+              </View>
+            ))
+          : null}
+      </>
+    ),
+    [file, renderFileHeader, topAnnotations],
   );
 
   return (
