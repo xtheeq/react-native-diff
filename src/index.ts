@@ -97,5 +97,10 @@ export {
   indexAnnotations,
 } from "./annotations";
 export type { AnnotationIndex, AnnotationSide, DiffLineAnnotation } from "./annotations";
-export { DEFAULT_ROW_METRICS, fixedRowSize, rowHeightFor } from "./render/layout";
-export type { RowMetrics } from "./render/layout";
+export {
+  DEFAULT_ROW_METRICS,
+  fixedRowSize,
+  resolveRowMetrics,
+  rowHeightFor,
+} from "./render/layout";
+export type { RowMetricOverrides, RowMetrics } from "./render/layout";

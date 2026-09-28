@@ -22,7 +22,7 @@ import { useLineSelection } from "./useLineSelection";
 import { DiffRow } from "./DiffRow";
 import { DiffSeparatorRow } from "./DiffSeparatorRow";
 import { DiffLegendList } from "./DiffLegendList";
-import { DEFAULT_ROW_METRICS, type RowMetrics } from "./layout";
+import { resolveRowMetrics, type RowMetrics } from "./layout";
 import {
   advanceListWindow,
   DEFAULT_INITIAL_WINDOW_ROWS,
@@ -237,13 +237,10 @@ export function DiffView({
     [annotationIndex],
   );
 
-  // Line height comes from the theme unless the caller overrides the metric, so
-  // the size we hand the list and the rendered text height stay in step.
+  // The size we hand the list has to be the size that renders, so the theme's
+  // line height is the floor for a line row.
   const metrics = useMemo<RowMetrics>(
-    () => ({
-      rowHeight: rowHeight ?? chromeTheme.typography.codeLineHeight,
-      hunkHeight: hunkHeight ?? DEFAULT_ROW_METRICS.hunkHeight,
-    }),
+    () => resolveRowMetrics({ rowHeight, hunkHeight }, chromeTheme.typography),
     [rowHeight, hunkHeight, chromeTheme],
   );
 

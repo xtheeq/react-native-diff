@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vite-plus/test";
 
 import type { DiffLineRow, DiffSeparatorRow } from "../src/rows";
+import { lightDiffTheme } from "../src/themes";
 import {
   DEFAULT_ROW_METRICS,
   fixedRowSize,
+  resolveRowMetrics,
   rowHeightFor,
   type RowMetrics,
 } from "../src/render/layout";
@@ -49,6 +51,23 @@ describe("row metrics (pure)", () => {
     const metrics: RowMetrics = DEFAULT_ROW_METRICS;
     expect(rowHeightFor(line(), metrics)).toBe(20);
     expect(rowHeightFor(separator(), metrics)).toBe(28);
+  });
+
+  test("resolveRowMetrics never claims a row shorter than its text", () => {
+    const typography = { ...lightDiffTheme.typography, codeLineHeight: 20 };
+    // A row cannot render below its line height, so the claimed height follows.
+    expect(resolveRowMetrics({ rowHeight: 16 }, typography)).toEqual({
+      rowHeight: 20,
+      hunkHeight: 28,
+    });
+    expect(resolveRowMetrics({ rowHeight: 34, hunkHeight: 40 }, typography)).toEqual({
+      rowHeight: 34,
+      hunkHeight: 40,
+    });
+    expect(resolveRowMetrics({}, { ...typography, codeLineHeight: 26 })).toEqual({
+      rowHeight: 26,
+      hunkHeight: 28,
+    });
   });
 
   test("a separator's height is exact: the component sets it", () => {

@@ -8,6 +8,7 @@
  */
 
 import type { DiffRow } from "../rows";
+import type { DiffThemeTypography } from "../themes";
 
 export interface RowMetrics {
   /** Height of a single, unwrapped line row (reference default: 20). */
@@ -20,6 +21,30 @@ export const DEFAULT_ROW_METRICS: RowMetrics = {
   rowHeight: 20,
   hunkHeight: 28,
 };
+
+export interface RowMetricOverrides {
+  /** Caller's line-row height, if given. */
+  rowHeight?: number;
+  /** Caller's separator height, if given. */
+  hunkHeight?: number;
+}
+
+/**
+ * Row metrics from the caller's overrides and the theme.
+ *
+ * A line row is never shorter than the text it holds, so its height is raised to
+ * the theme's line height — the number we hand the list has to be the number
+ * that renders, or the offsets after it are wrong.
+ */
+export function resolveRowMetrics(
+  { rowHeight, hunkHeight }: RowMetricOverrides,
+  typography: DiffThemeTypography,
+): RowMetrics {
+  return {
+    rowHeight: Math.max(rowHeight ?? typography.codeLineHeight, typography.codeLineHeight),
+    hunkHeight: hunkHeight ?? DEFAULT_ROW_METRICS.hunkHeight,
+  };
+}
 
 /** Pixel height of a row's own content, excluding annotation blocks. */
 export function rowHeightFor(row: DiffRow, metrics: RowMetrics): number {
