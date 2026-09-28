@@ -1,10 +1,14 @@
 /**
  * Tokenization pipeline for a diff side (GUIDE §2.5, §10.4, §14).
  *
- * Per side, the visible lines are joined into their original multi-line form
- * and tokenized **once** (preserving multi-line grammar state and batching the
- * cost), then the resulting per-line tokens are sliced back to source line
- * indexes and intersected with word/char decoration ranges.
+ * Per side, the given lines are joined into their original multi-line form and
+ * tokenized **once** (batching the cost and preserving Shiki's multi-line
+ * grammar state), then the resulting per-line tokens are sliced back to source
+ * line indexes and intersected with word/char decoration ranges.
+ *
+ * Callers pass a **prefix** — rows from the file start through the visible row
+ * window, not the window itself: a slice that begins mid-construct (template
+ * literal, block comment) has no grammar state to start from.
  *
  * Guards:
  * - Lines longer than `tokenizeMaxLineLength` render as plain text (fast).
@@ -12,6 +16,7 @@
  * - `lineDiffType: 'none'` skips decorations wholesale.
  */
 
+import { cleanLastNewline } from "../lines";
 import { intersectDecorationsWithTokens, type TokenLike, type TokenSegment } from "../segments";
 import { computeLineDiffDecorations, type DecorativeRange, type LineDiffType } from "../word-diff";
 
@@ -39,9 +44,15 @@ const DEFAULT_TOKENIZE_MAX_LINE_LENGTH = 1000;
 const DEFAULT_MAX_LINE_DIFF_LENGTH = 1000;
 const DEFAULT_TOKENIZE_MAX_LENGTH = 100_000;
 
-/** Renders one line as a single plain (no mark) segment. */
+/**
+ * Renders one line as a single plain (no mark) segment.
+ *
+ * The line's trailing newline is stripped: tokenized lines never carry it
+ * (Shiki drops the terminator), so keeping it here would render an extra line
+ * break and make the row taller than the layout math predicts.
+ */
 export function plainTextSegments(text: string): TokenSegment[] {
-  return [{ text, color: undefined, fontStyle: 0, diffMark: null }];
+  return [{ text: cleanLastNewline(text), color: undefined, fontStyle: 0, diffMark: null }];
 }
 
 /**

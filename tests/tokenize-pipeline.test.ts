@@ -54,6 +54,8 @@ describe("tokenizeSideLines", () => {
       sourceIndex: 1,
       segments: plainTextSegments(`${long}\n`),
     });
+    // Plain fallbacks drop the terminator, exactly like tokenized lines do.
+    expect(rendered[1].segments[0].text).toBe(long);
   });
 
   test("intersects decorations and applies the side diffMark", () => {
@@ -73,6 +75,9 @@ describe("tokenizeSideLines", () => {
     const noTokens: TokenizeFn = () => [];
     const rendered = tokenizeSideLines(sourceLines, [0], noTokens, CONFIG, undefined);
     expect(rendered[0].segments).toEqual(plainTextSegments("raw text\n"));
+    expect(rendered[0].segments).toEqual([
+      { text: "raw text", color: undefined, fontStyle: 0, diffMark: null },
+    ]);
   });
 
   test("computeLineDecorations honors lineDiffType none", () => {
@@ -90,7 +95,9 @@ describe("tokenizeSideLines", () => {
       undefined,
     );
     expect(tokenize).not.toHaveBeenCalled();
-    expect(rendered[0].segments).toEqual(plainTextSegments("short\n"));
+    expect(rendered[0].segments).toEqual([
+      { text: "short", color: undefined, fontStyle: 0, diffMark: null },
+    ]);
   });
 
   test("real shiki tokens flow through the pipeline with syntax colors", async () => {
