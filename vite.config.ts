@@ -5,6 +5,10 @@ export default defineConfig({
     "*": "vp check --fix",
   },
   pack: {
+    entry: {
+      index: "src/index.ts",
+      "react-native": "src/index.rn.tsx",
+    },
     dts: {
       tsgo: true,
     },

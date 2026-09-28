@@ -12,9 +12,9 @@ engine. See [`GUIDE.md`](./GUIDE.md) for the full engineering guide.
 > marks), and **v0.3 interactivity** (_line selection_ — tap/long-press, hunk
 > _expansion_ state, and a line-_annotation_ render API). Per the revised plan,
 > components stay thin (all visual/selection decisions are pure, unit-tested
-> logic); RTL render tests, builder-bob output, and the
-> `react-native-diff/react-native` subpath land at release prep. Virtualization
-> (v0.4) and example `example/` (bare RN) remain ahead.
+> logic); the `react-native-diff/react-native` subpath is built and exported and
+> virtualization (v0.4) ships, while RTL render tests and the builder-bob output
+> land at release prep. The example `example/` (bare RN) remains ahead.
 
 ## Install
 
@@ -239,20 +239,22 @@ compact snapshot digests.
 
 ## Limitations
 
-- **Rendering is thin-view:** components are present but their render-layer
-  tests (RTL/`react-test-renderer`) and the `react-native-diff/react-native`
-  subpath + builder-bob build output are deferred to release prep — everything
-  downstream of the JSX is pure and unit-tested.
-- **Line selection / annotations (v0.3): not yet implemented**; `onSelectionChange`
-  / `onExpandChange` now work, but multi-line drag selection and the imperative
-  `clearSelection()` ref are covered by the pure primitives; RTL render tests
-  for them come at release prep.
+- **Rendering is thin-view:** components are present and `vp pack` emits the
+  `react-native-diff/react-native` subpath, but their render-layer tests
+  (RTL/`react-test-renderer`) and the builder-bob build output are deferred to
+  release prep — everything downstream of the JSX is pure and unit-tested.
+- **Line selection / annotations (v0.3): not yet complete**; `onSelectionChange`
+  / `onExpandChange` work, but multi-line drag selection and the imperative
+  `clearSelection()` ref are covered only by the pure primitives; RTL render
+  tests for them come at release prep.
 - `parsePatchFiles` returns patch-local line arrays for patch input
   (`isPartial === true`) — those diffs cannot expand collapsed context; use
   `parseDiffFromFile` to get full-file context.
 - React Native **New Architecture is required** for the JSI Oniguruma engine;
   the provider rejects with a clear error when the engine is unavailable.
   Tokenization degrades to plain text when no initialized highlighter exists.
+- **Partial diffs cannot expand context** (see above); hydration from loaded file
+  contents is not implemented.
 
 ## License
 

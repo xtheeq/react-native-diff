@@ -9,6 +9,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.mjs",
+    "./react-native": "./dist/react-native.mjs",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -36,6 +37,26 @@
     "typescript": "^7.0.2",
     "vite": "catalog:",
     "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "@shikijs/core": "^4.0.0",
+    "react": "^18.3.1 || ^19.0.0",
+    "react-native": ">=0.73.0",
+    "react-native-shiki-engine": "^0.3.12"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    },
+    "@shikijs/core": {
+      "optional": true
+    },
+    "react-native-shiki-engine": {
+      "optional": true
+    }
   },
   "devEngines": {
     "packageManager": {
