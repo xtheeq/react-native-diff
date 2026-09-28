@@ -33,3 +33,10 @@ The example imports `react-native-diff` directly from its TypeScript source
 (`../src/...`) — the standard pre-release monorepo pattern. Once the
 builder-bob build (with the `react-native-diff/react-native` subpath) lands at
 release prep, these imports switch to the real package.
+## The diff pane
+
+`DiffView` renders through `@legendapp/list` (a declared dependency of this app,
+and an optional peer of the library). The demo pane therefore has a bounded
+height (460px) so the list virtualizes instead of growing with the diff; the
+`large` source is an 800-line diff for scrolling/perf smoke tests, and the
+`recycle rows` toggle flips `recycleItems`.
