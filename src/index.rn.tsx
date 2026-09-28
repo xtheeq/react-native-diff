@@ -33,12 +33,7 @@ export type {
 } from "./render/useLineSelection";
 export { DiffLegendList } from "./render/DiffLegendList";
 export type { DiffLegendListProps } from "./render/DiffLegendList";
-export {
-  advanceListWindow,
-  buildDiffListProps,
-  DEFAULT_DRAW_DISTANCE,
-  DEFAULT_INITIAL_WINDOW_ROWS,
-  DEFAULT_TOKEN_WINDOW_STEP,
-  windowFromViewport,
-} from "./render/legend-list";
-export type { DiffListConfig, DiffListProps, DiffRowType, ListWindow } from "./render/legend-list";
+// The window policy is ours and stable; the Legend List prop mapping is an
+// implementation detail of the adapter, so it stays off the public surface.
+export { advanceListWindow, prefixRows, windowFromViewport } from "./render/legend-list";
+export type { DiffListConfig, ListViewportReport, ListWindow } from "./render/legend-list";

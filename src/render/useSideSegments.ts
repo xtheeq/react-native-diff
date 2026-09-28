@@ -121,5 +121,7 @@ export function useSideSegments(
     return map;
   }, [highlighter, file, indexes.additions, renderConfig, additionsLang, decorations.additions]);
 
-  return { deletions, additions };
+  // Stable handle: DiffView passes this to the list as part of `extraData`, and
+  // a fresh object each render would re-render every buffered row for nothing.
+  return useMemo(() => ({ deletions, additions }), [deletions, additions]);
 }
