@@ -191,3 +191,46 @@ update on a version bump.
 Tradeoff kept on purpose: a small diff now also goes through the list. The list
 handles short lists fine, and keeping one code path is worth more than the
 ScrollView mode it replaced.
+
+### Review pass on the Legend List integration
+
+An independent review of the swap found five things worth fixing; each landed as
+its own commit:
+
+- **A size claim is a promise.** The list caches a numeric `getFixedItemSize` and
+  skips measuring, so the claim is only made when the height is certain:
+  separators (they set their own height) and line rows that cannot grow. Wrapped
+  rows (the default), rows with annotation blocks and rows with a no-EOF marker
+  return `undefined` and are measured. `noEofHeight` and its claim are gone with
+  it — the marker renders inline, so the claim was fiction. Related: the unified
+  gutter stacked its two numbers in a column, which made every unified row taller
+  than one line; the numbers now sit side by side.
+- **The prefix must never lag a visible row.** Growth was gated on the _buffered_
+  end, so a short diff in a tall viewport (never scrolled) and the tail of every
+  scroll step rendered un-highlighted. The list's report now carries the visible
+  end explicitly, and a visible row extends the prefix immediately with a step of
+  headroom; read-ahead alone still waits for the step.
+- **Rows are keyed by content, not position.** Index keys meant the list's scroll
+  anchor restored a different row after expansion, and measured sizes were
+  carried between files by index. `diffRowKey` derives identity from the lines a
+  row shows (or a seam's hunk and direction); uniqueness is asserted across every
+  fixture, style and expansion combination in `tests/rows-matrix.test.ts`, and
+  `datasetKey` scopes keys so one file cannot inherit another's sizes.
+- **The plain-text budget belongs to the side, not the window.** Comparing it to
+  the batch (which is the ever-growing prefix) made a large diff degrade partway
+  through scrolling and stay degraded, because the prefix never shrinks. It now
+  measures the whole side, matching the reference's whole-diff `isDiffMassive`.
+- **`extraData` was inert.** The memoized row token did not matter while
+  `useSideSegments` returned a fresh object each render; both are stable now, so
+  the list's row memo works. The token covers every value the row renderer reads,
+  which is the contract the container memo relies on.
+
+Deliberate deviations recorded by the review:
+
+- **`recycleItems` defaults to `true`** where the library defaults to `false`.
+  Our rows are stateless, so reuse is safe — with the documented caveat that a
+  host annotation component's own state resets when its row is recycled away.
+- **Annotated rows paint at `estimatedItemSize` until measured**, so a host
+  annotation may briefly render at the wrong height; the library's
+  `experimental_hideItemsUntilMeasured` is the lever if that ever shows.
+- **`tokenizeMaxLength` counts characters** where the reference counts lines.

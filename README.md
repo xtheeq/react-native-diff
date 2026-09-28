@@ -183,27 +183,38 @@ annotations (or file-level `lineNumber: 0`) render beneath their rows.
 **Virtualization:** every diff renders through
 [Legend List](https://www.legendapp.com/open-source/list) (`@legendapp/list`),
 which measures rows itself — there is no `getItemLayout`, no prefix-sum layout
-math and no ScrollView fallback to keep in sync. The view supplies what it can
-predict: `rowHeight` (theme `codeLineHeight`), `hunkHeight` (28), `noEofHeight`
-(16), and defers rows carrying annotation blocks to the list's measurement.
+math and no ScrollView fallback to keep in sync. The view reports a height only
+when it is certain: `hunkHeight` (28) for separators, which set their own height,
+and `rowHeight` for a line row that cannot grow. A wrapped row, a row with
+annotation blocks and a row with a no-end-of-file marker are handed to the list
+to measure, because a wrong claim desyncs every offset after it.
 
 Knobs, all optional: `drawDistance` (px rendered beyond the viewport, 250),
 `estimatedItemSize`, `recycleItems` (true — row components are stateless, so
-reuse is safe), `maintainVisibleContentPosition` (`{ data: true }`, so expanding
-a hunk above the viewport does not shift what you are reading), `initialWindowRows`
-(50), `tokenWindowStep` (25) and `listRef` for `scrollToIndex`.
+reuse is safe; note that a host annotation's own component state resets when its
+row is recycled away), `maintainVisibleContentPosition` (`{ data: true }`, so
+expanding a hunk above the viewport does not shift what you are reading),
+`initialWindowRows` (50), `tokenWindowStep` (25) and `listRef` for `scrollToIndex`.
 
-Set `datasetKey` whenever `diff` starts describing a **different** file: it tells
-the list to drop its measurement caches, whereas leaving it stable through
-same-file updates (streaming patches, hunk expansion) is what lets
-`maintainVisibleContentPosition` hold the reader's place.
+Rows are keyed by their content (the file lines they show, or a seam's hunk and
+direction), not by position, so a row that merely moved keeps its container, its
+measured size, and its place in the scroll anchor. Set `datasetKey` whenever
+`diff` starts describing a **different** file: it scopes those keys and resets
+the list's caches, whereas leaving it stable through same-file updates (streaming
+patches, hunk expansion) is what lets `maintainVisibleContentPosition` hold the
+reader's place.
 
 Tokenization follows the viewport **as a prefix** — rows from the file start
 through the visible window — never a mid-file slice, so Shiki keeps its
-multi-line grammar state. The prefix only grows once the viewport moves
-`tokenWindowStep` rows past it (re-tokenizing re-runs Shiki from the file start)
-and never shrinks; `tokenizeMaxLength` (default 100 000 chars per side) degrades
-past-huge sides to plain text.
+multi-line grammar state. A row the list reports as visible extends the prefix
+at once (with `tokenWindowStep` rows of headroom), while growth for read-ahead
+alone waits for that step, which bounds re-tokenizing to roughly one run per 25
+rows. The prefix never shrinks: those rows are already tokenized, and dropping
+them would only pay for them again.
+
+`tokenizeMaxLength` (default 100 000 chars per side) is a property of the side,
+not of the window: past it the whole side renders plain text, so highlighting
+never depends on how far the reader has scrolled.
 
 ## Model & cache
 
