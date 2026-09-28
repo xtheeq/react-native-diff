@@ -6,16 +6,22 @@
  * API, and it is pure — `buildDiffListProps` maps our rows onto list props and
  * is unit-tested without rendering anything; `DiffLegendList` is the JSX shell.
  *
- * Three list behaviours are load-bearing here:
+ * Four list behaviours are load-bearing here:
  *
- * - `getFixedItemSize` — we know most row heights, so offsets need no measuring.
- *   Rows with host-rendered annotations return `undefined` and get measured.
+ * - `getFixedItemSize` — a number is a claim the list trusts instead of
+ *   measuring, so only heights we can keep are reported: separators (they set
+ *   their own) and line rows that cannot grow. Wrapped rows, annotated rows and
+ *   no-EOF rows return `undefined` (see `layout.ts`).
+ * - `keyExtractor` — rows are keyed by content, not position: the list anchors
+ *   scroll and caches measured sizes by key, so position keys would restore the
+ *   wrong row after expansion and carry one file's sizes into the next
+ *   (see `diffRowKey`).
  * - `extraData` — the list memoizes each row container on
  *   `[itemKey, data, extraData]`, and our row objects are stable across renders,
  *   so changed token segments, selection or theme must travel through
  *   `extraData` or recycled rows render stale content.
- * - `onViewableItemsChanged` — reports `start`/`end` plus buffered edges, which
- *   is the tokenization window (a prefix, see `tokenize-pipeline.ts`).
+ * - `onViewableItemsChanged` — reports the visible and read-ahead ends, which
+ *   drive the tokenization prefix (see `advanceListWindow`).
  */
 
 import type { ReactElement, ReactNode } from "react";
