@@ -234,3 +234,14 @@ Deliberate deviations recorded by the review:
   annotation may briefly render at the wrong height; the library's
   `experimental_hideItemsUntilMeasured` is the lever if that ever shows.
 - **`tokenizeMaxLength` counts characters** where the reference counts lines.
+
+### Known warts
+
+- In the `react-native-diff/react-native` entry, `DiffRow` resolves to the _row
+  component_: the entry re-exports the core package (where `DiffRow` is the row
+  union) and then exports the component under the same name, and an explicit
+  export wins over a star export. The row union stays reachable from the core
+  entry (`react-native-diff`). Renaming either one is a public-API change, so it
+  is documented rather than fixed.
+- `DiffRow`/`DiffSeparatorRow` require `metrics`: their `minHeight`/`height` must
+  match what the list was told, so the values are not optional.
