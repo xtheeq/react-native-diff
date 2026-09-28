@@ -263,28 +263,38 @@ export function DiffView({
     ],
   );
 
-  // The list reuses row containers and our row objects are stable across
-  // renders, so everything a row renders with has to be a memoized token here.
+  // The list re-renders a row only when `[itemKey, data, extraData]` changes.
+  // `data` (the rows) is stable across unrelated renders, so every input the row
+  // renderer reads has to travel through this token — otherwise a recycled row
+  // keeps rendering the old segments, selection, theme or size.
   const listExtraData = useMemo(
     () => ({
+      file,
       segments,
-      selection: lineSelection.selection,
+      lineSelection,
       theme: chromeTheme,
       annotations: annotationIndex,
+      metrics,
       diffStyle,
       showLineNumbers,
       wrapLines,
-      selectable: selectable === true,
+      isSelectable: selectable === true,
+      onChangePress,
+      renderHunkHeader,
     }),
     [
+      file,
       segments,
-      lineSelection.selection,
+      lineSelection,
       chromeTheme,
       annotationIndex,
+      metrics,
       diffStyle,
       showLineNumbers,
       wrapLines,
       selectable,
+      onChangePress,
+      renderHunkHeader,
     ],
   );
 
