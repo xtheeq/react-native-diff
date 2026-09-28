@@ -3,7 +3,7 @@ import { ScrollView, useColorScheme, View } from "react-native";
 
 import {
   fileLevelAnnotations,
-  annotationsForRow,
+  indexAnnotations,
   annotationKey,
   type DiffLineAnnotation,
 } from "../annotations";
@@ -99,6 +99,9 @@ export interface DiffViewProps {
 }
 
 const DEFAULT_SYNTAX_THEME = { light: "github-light", dark: "github-dark" } as const;
+
+/** Stable identity for the absent-annotations case (memo-friendly). */
+const EMPTY_ANNOTATIONS: DiffLineAnnotation[] = [];
 
 /**
  * Orchestrates a diff's render list (GUIDE §11.1, §13, §14). Resolves the
@@ -205,7 +208,9 @@ export function DiffView({
     tokenizeMaxLength,
   });
 
-  const fileAnns = annotations ?? [];
+  const fileAnns = annotations ?? EMPTY_ANNOTATIONS;
+  // Row lookup is O(1); the index is built once per annotation-set identity.
+  const annotationIndex = useMemo(() => indexAnnotations(fileAnns), [fileAnns]);
   const metrics = useMemo<RowMetrics>(
     () => ({ rowHeight, hunkHeight, annotationHeight, noEofHeight }),
     [rowHeight, hunkHeight, annotationHeight, noEofHeight],
@@ -213,11 +218,9 @@ export function DiffView({
   const layout = useMemo(
     () =>
       computeRowLayout(rows, metrics, (row) =>
-        row.kind === "line"
-          ? annotationsForRow(row, fileAnns).length * metrics.annotationHeight
-          : 0,
+        row.kind === "line" ? annotationIndex.forRow(row).length * metrics.annotationHeight : 0,
       ),
-    [rows, metrics, fileAnns],
+    [rows, metrics, annotationIndex],
   );
 
   const handleExpand = (
@@ -256,12 +259,12 @@ export function DiffView({
   const renderRow = useCallback(
     (row: DiffRowModel, key: React.Key): ReactNode => {
       if (isLineRow(row)) {
-        const rowAnnotations = file != null ? annotationsForRow(row, fileAnns) : [];
+        const rowAnnotations = file != null ? annotationIndex.forRow(row) : [];
         const annotationNode =
           rowAnnotations.length > 0 && file != null ? (
             <>
-              {rowAnnotations.map((annotation, annotationIndex) => (
-                <View key={annotationKey(annotation, annotationIndex)}>
+              {rowAnnotations.map((annotation, position) => (
+                <View key={annotationKey(annotation, position)}>
                   {annotation.render?.({
                     file,
                     side: annotation.side,
@@ -308,7 +311,7 @@ export function DiffView({
     },
     [
       file,
-      fileAnns,
+      annotationIndex,
       diffStyle,
       chromeTheme,
       rowSegments,

@@ -5,6 +5,7 @@ import {
   annotationKey,
   annotationsForRow,
   fileLevelAnnotations,
+  indexAnnotations,
   type DiffLineAnnotation,
 } from "../src/annotations";
 
@@ -70,5 +71,31 @@ describe("line annotations", () => {
   test("annotationKey prefers the host key and falls back deterministically", () => {
     expect(annotationKey({ side: "deletions", lineNumber: 5, key: "k" }, 0)).toBe("k");
     expect(annotationKey({ side: "additions", lineNumber: 9 }, 3)).toBe("additions:9:3");
+  });
+});
+
+describe("annotation index", () => {
+  test("matches exactly like annotationsForRow, preserving input order", () => {
+    const annotations: DiffLineAnnotation[] = [
+      { side: "additions", lineNumber: 5, key: "add-5" },
+      { side: "deletions", lineNumber: 5, key: "del-5" },
+    ];
+    const contextRow = row({
+      lineType: "context",
+      addition: { ...row().deletion!, side: "additions", lineNumber: 5, lineType: "context" },
+    });
+    const index = indexAnnotations(annotations);
+    expect(index.forRow(contextRow).map((a) => a.key)).toEqual(["add-5", "del-5"]);
+    expect(index.forRow(contextRow)).toEqual(annotationsForRow(contextRow, annotations));
+  });
+
+  test("file-level annotations never anchor to a row", () => {
+    const index = indexAnnotations([{ side: "deletions", lineNumber: 0 }]);
+    expect(index.forRow(row())).toEqual([]);
+  });
+
+  test("rows without a cell on the annotation's side do not match", () => {
+    const index = indexAnnotations([{ side: "additions", lineNumber: 5 }]);
+    expect(index.forRow(row())).toEqual([]);
   });
 });

@@ -30,29 +30,64 @@ export interface DiffLineAnnotation<Meta = unknown> {
   metadata?: Meta;
 }
 
+/** An annotation lookup keyed by side + line number. */
+export interface AnnotationIndex {
+  /** Annotations anchored to a rendered row, in the caller's input order. */
+  forRow(row: DiffLineRow): DiffLineAnnotation[];
+}
+
+/**
+ * Indexes annotations by side + line number so row lookup is O(1) instead of a
+ * scan per row. Build once per render pass and reuse across every row (the
+ * single-row {@link annotationsForRow} helper is for one-off lookups).
+ */
+export function indexAnnotations(annotations: readonly DiffLineAnnotation[]): AnnotationIndex {
+  const buckets = new Map<
+    AnnotationSide,
+    Map<number, { annotation: DiffLineAnnotation; order: number }[]>
+  >([
+    ["deletions", new Map()],
+    ["additions", new Map()],
+  ]);
+  for (let order = 0; order < annotations.length; order++) {
+    const annotation = annotations[order];
+    if (annotation.lineNumber <= 0) {
+      // File-level annotations render above the rows; they anchor to no cell.
+      continue;
+    }
+    const byLine = buckets.get(annotation.side)!;
+    const entries = byLine.get(annotation.lineNumber);
+    if (entries == null) {
+      byLine.set(annotation.lineNumber, [{ annotation, order }]);
+    } else {
+      entries.push({ annotation, order });
+    }
+  }
+
+  const matches = (side: AnnotationSide, lineNumber: number) =>
+    buckets.get(side)!.get(lineNumber) ?? [];
+
+  return {
+    forRow(row) {
+      const entries = [
+        ...(row.deletion != null ? matches("deletions", row.deletion.lineNumber) : []),
+        ...(row.addition != null ? matches("additions", row.addition.lineNumber) : []),
+      ];
+      if (entries.length <= 1) {
+        return entries.map((entry) => entry.annotation);
+      }
+      entries.sort((a, b) => a.order - b.order);
+      return entries.map((entry) => entry.annotation);
+    },
+  };
+}
+
 /** Annotations anchored to a specific rendered row. */
 export function annotationsForRow(
   row: DiffLineRow,
   annotations: readonly DiffLineAnnotation[],
 ): DiffLineAnnotation[] {
-  if (annotations.length === 0) {
-    return [];
-  }
-  const out: DiffLineAnnotation[] = [];
-  for (const annotation of annotations) {
-    const onDeletion =
-      row.deletion != null &&
-      annotation.side === "deletions" &&
-      row.deletion.lineNumber === annotation.lineNumber;
-    const onAddition =
-      row.addition != null &&
-      annotation.side === "additions" &&
-      row.addition.lineNumber === annotation.lineNumber;
-    if (onDeletion || onAddition) {
-      out.push(annotation);
-    }
-  }
-  return out;
+  return annotations.length === 0 ? [] : indexAnnotations(annotations).forRow(row);
 }
 
 /** File-level annotations (`lineNumber === 0`), rendered above all rows. */
