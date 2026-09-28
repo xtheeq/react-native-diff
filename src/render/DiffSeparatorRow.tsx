@@ -7,7 +7,7 @@ import type { RowMetrics } from "./layout";
 export interface DiffSeparatorRowProps {
   row: DiffSeparatorRowModel;
   theme: DiffTheme;
-  /** Row metrics shared with the layout math (`getItemLayout`). */
+  /** Row metrics shared with the list's fixed-size hint. */
   metrics: RowMetrics;
   /** Expansion callbacks; hidden when the row is not expandable. */
   onExpand?: (row: DiffSeparatorRowModel, direction: "up" | "down") => void;

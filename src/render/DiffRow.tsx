@@ -23,7 +23,7 @@ export interface DiffRowProps {
   row: DiffLineRow;
   diffStyle: "unified" | "split";
   theme: DiffTheme;
-  /** Row metrics shared with the layout math (`getItemLayout`). */
+  /** Row metrics shared with the list's fixed-size hint. */
   metrics: RowMetrics;
   /** Segments for the code column in unified mode (deletion cell preferred). */
   segments?: TokenSegment[];
@@ -99,7 +99,7 @@ function NoEofMarker({ color, fontSize }: { color: string; fontSize: number }) {
  * Renders one diff line row. Thin: every visual decision comes from
  * `render/logic.ts` + `selection.ts` (pure, unit-tested), and every dimension
  * from the theme's typography + the shared row metrics, so the rendered height
- * matches what the virtualizer's `getItemLayout` reserves.
+ * matches the size the list is told to expect.
  */
 export function DiffRow({
   row,
