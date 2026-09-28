@@ -193,6 +193,11 @@ reuse is safe), `maintainVisibleContentPosition` (`{ data: true }`, so expanding
 a hunk above the viewport does not shift what you are reading), `initialWindowRows`
 (50), `tokenWindowStep` (25) and `listRef` for `scrollToIndex`.
 
+Set `datasetKey` whenever `diff` starts describing a **different** file: it tells
+the list to drop its measurement caches, whereas leaving it stable through
+same-file updates (streaming patches, hunk expansion) is what lets
+`maintainVisibleContentPosition` hold the reader's place.
+
 Tokenization follows the viewport **as a prefix** — rows from the file start
 through the visible window — never a mid-file slice, so Shiki keeps its
 multi-line grammar state. The prefix only grows once the viewport moves

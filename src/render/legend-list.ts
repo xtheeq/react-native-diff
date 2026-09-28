@@ -52,6 +52,13 @@ export interface DiffListConfig {
   recycleItems?: boolean;
   /** Anchor visible content while rows resize; defaults to `{ data: true }`. */
   maintainVisibleContentPosition?: LegendListProps<DiffRow>["maintainVisibleContentPosition"];
+  /**
+   * Identity of the *dataset* behind the rows. Set it when the rows start
+   * describing a different file so the list drops its measurement caches; leave
+   * it alone while the same file updates (streaming patches, expansion) so
+   * `maintainVisibleContentPosition` can hold the reader's place.
+   */
+  datasetKey?: LegendListProps<DiffRow>["dataKey"];
 }
 
 /** Rows tokenized before the list has measured anything. */
@@ -87,6 +94,7 @@ export interface DiffListProps {
   recycleItems: boolean;
   maintainVisibleContentPosition: LegendListProps<DiffRow>["maintainVisibleContentPosition"];
   extraData: unknown;
+  dataKey: LegendListProps<DiffRow>["dataKey"];
   onViewableItemsChanged: OnViewableItemsChanged<DiffRow>;
   ListHeaderComponent: ReactElement | null | undefined;
 }
@@ -144,6 +152,7 @@ export function buildDiffListProps({
     drawDistance = DEFAULT_DRAW_DISTANCE,
     recycleItems = true,
     maintainVisibleContentPosition = { data: true },
+    datasetKey,
   } = config;
 
   return {
@@ -157,6 +166,7 @@ export function buildDiffListProps({
     recycleItems,
     maintainVisibleContentPosition,
     extraData,
+    dataKey: datasetKey,
     onViewableItemsChanged: (info) => onWindowChange(windowFromViewport(info, rows.length)),
     ListHeaderComponent,
   };

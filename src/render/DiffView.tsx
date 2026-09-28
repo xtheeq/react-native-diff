@@ -93,6 +93,12 @@ export interface DiffViewProps {
    * Defaults to `{ data: true }`; pass `false` to let content shift.
    */
   maintainVisibleContentPosition?: DiffListConfig["maintainVisibleContentPosition"];
+  /**
+   * Identity of the dataset behind the rows. Set it when `diff` starts
+   * describing a different file so the list resets its caches; leave it stable
+   * while the same file updates so scroll position can be preserved.
+   */
+  datasetKey?: string | number;
   /** Rows tokenized before the list reports its viewport; defaults to 50. */
   initialWindowRows?: number;
   /** Rows the viewport must move before extending the tokenization prefix. */
@@ -150,6 +156,7 @@ export function DiffView({
   estimatedItemSize,
   recycleItems,
   maintainVisibleContentPosition,
+  datasetKey,
   initialWindowRows = DEFAULT_INITIAL_WINDOW_ROWS,
   tokenWindowStep = DEFAULT_TOKEN_WINDOW_STEP,
   listStyle,
@@ -252,6 +259,7 @@ export function DiffView({
       drawDistance,
       recycleItems,
       maintainVisibleContentPosition,
+      datasetKey,
     }),
     [
       metrics,
@@ -260,6 +268,7 @@ export function DiffView({
       drawDistance,
       recycleItems,
       maintainVisibleContentPosition,
+      datasetKey,
     ],
   );
 

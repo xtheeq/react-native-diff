@@ -118,6 +118,21 @@ describe("buildDiffListProps", () => {
     expect(props.maintainVisibleContentPosition).toEqual({ data: true });
   });
 
+  test("passes the dataset identity through for cache resets", () => {
+    expect(buildDiffListProps(input()).dataKey).toBeUndefined();
+    expect(
+      buildDiffListProps(
+        input({
+          config: {
+            metrics: DEFAULT_ROW_METRICS,
+            annotationCount: () => 0,
+            datasetKey: "src/a.ts",
+          },
+        }),
+      ).dataKey,
+    ).toBe("src/a.ts");
+  });
+
   test("honours config overrides", () => {
     const props = buildDiffListProps(
       input({
