@@ -3,7 +3,9 @@ import { describe, expect, test } from "vite-plus/test";
 import type { DiffLineRow, DiffSeparatorRow } from "../src/rows";
 import {
   DEFAULT_ROW_METRICS,
+  annotationBlockHeight,
   computeRowLayout,
+  fixedRowSize,
   rowHeightFor,
   type RowMetrics,
 } from "../src/render/layout";
@@ -42,7 +44,7 @@ function separator(overrides?: Partial<DiffSeparatorRow>): DiffSeparatorRow {
   };
 }
 
-describe("row layout (pure)", () => {
+describe("row metrics (pure)", () => {
   test("rowHeightFor returns the per-kind heights", () => {
     const metrics: RowMetrics = DEFAULT_ROW_METRICS;
     expect(rowHeightFor(line(), metrics)).toBe(20);
@@ -50,6 +52,12 @@ describe("row layout (pure)", () => {
     const noEof = line();
     noEof.deletion!.noEOFCR = true;
     expect(rowHeightFor(noEof, metrics)).toBe(36);
+  });
+
+  test("annotationBlockHeight stacks the per-annotation estimate", () => {
+    expect(annotationBlockHeight(0, DEFAULT_ROW_METRICS)).toBe(0);
+    expect(annotationBlockHeight(2, DEFAULT_ROW_METRICS)).toBe(40);
+    expect(annotationBlockHeight(2, { ...DEFAULT_ROW_METRICS, annotationHeight: 32 })).toBe(64);
   });
 
   test("computeRowLayout builds exact heights and prefix sums", () => {
@@ -69,21 +77,15 @@ describe("row layout (pure)", () => {
     expect(total).toBe(104);
   });
 
-  test("annotation extras are added per row", () => {
-    const rows = [line(), line()];
-    const { heights, total } = computeRowLayout(
-      rows,
-      DEFAULT_ROW_METRICS,
-      (row, index) => (index === 0 ? 40 : 0), // two annotations on row 0
-    );
-    expect(heights).toEqual([60, 20]);
-    expect(total).toBe(80);
+  test("fixedRowSize reports an exact size for rows without annotations", () => {
+    expect(fixedRowSize(line(), DEFAULT_ROW_METRICS)).toBe(20);
+    expect(fixedRowSize(separator(), DEFAULT_ROW_METRICS)).toBe(28);
   });
 
-  test("prefix sums stay valid with zero rows", () => {
-    const { heights, prefix, total } = computeRowLayout([]);
-    expect(heights).toEqual([]);
-    expect(prefix).toEqual([0]);
-    expect(total).toBe(0);
+  test("fixedRowSize defers annotated rows to the list's measurement", () => {
+    // The host's rendered annotation block has an unknown height, so the list
+    // must measure the row rather than trust the `annotationHeight` estimate.
+    expect(fixedRowSize(line(), DEFAULT_ROW_METRICS, 1)).toBeUndefined();
+    expect(fixedRowSize(separator(), DEFAULT_ROW_METRICS, 3)).toBeUndefined();
   });
 });

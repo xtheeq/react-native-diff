@@ -24,6 +24,7 @@
     "diff": "^9.0.0"
   },
   "devDependencies": {
+    "@legendapp/list": "^3.4.0",
     "@shikijs/core": "4.4.3",
     "@shikijs/engine-javascript": "4.4.3",
     "@shikijs/langs": "4.4.3",
@@ -39,19 +40,23 @@
     "vite-plus": "catalog:"
   },
   "peerDependencies": {
+    "@legendapp/list": "^3.4.0",
     "@shikijs/core": "^4.0.0",
     "react": "^18.3.1 || ^19.0.0",
     "react-native": ">=0.73.0",
     "react-native-shiki-engine": "^0.3.12"
   },
   "peerDependenciesMeta": {
+    "@legendapp/list": {
+      "optional": true
+    },
+    "@shikijs/core": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },
     "react-native": {
-      "optional": true
-    },
-    "@shikijs/core": {
       "optional": true
     },
     "react-native-shiki-engine": {
