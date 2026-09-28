@@ -3,12 +3,12 @@ import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 
 import type { DiffRow } from "../rows";
-import { buildDiffListProps, type DiffListConfig, type ListWindow } from "./legend-list";
+import { buildDiffListProps, type DiffListConfig, type ListViewportReport } from "./legend-list";
 
 export interface DiffLegendListProps {
   rows: DiffRow[];
   renderRow: (row: DiffRow, index: number) => ReactNode;
-  onWindowChange: (window: ListWindow) => void;
+  onWindowChange: (report: ListViewportReport) => void;
   /** Identity token for everything rendered inside a row (segments, theme…). */
   extraData: unknown;
   config: DiffListConfig;

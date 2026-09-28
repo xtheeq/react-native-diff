@@ -5,6 +5,7 @@ import { DEFAULT_ROW_METRICS } from "../src/render/layout";
 import {
   advanceListWindow,
   buildDiffListProps,
+  prefixRows,
   DEFAULT_DRAW_DISTANCE,
   DEFAULT_INITIAL_WINDOW_ROWS,
   windowFromViewport,
@@ -64,14 +65,34 @@ function input(overrides: Partial<BuildDiffListPropsInput> = {}): BuildDiffListP
 }
 
 describe("windowFromViewport", () => {
-  test("turns the buffered viewport into an exclusive prefix end", () => {
-    expect(windowFromViewport({ start: 4, endBuffered: 9 }, 100)).toEqual({ start: 4, end: 10 });
+  test("turns inclusive viewport edges into exclusive ends", () => {
+    expect(windowFromViewport({ start: 4, end: 6, endBuffered: 9 }, 100)).toEqual({
+      start: 4,
+      visibleEnd: 7,
+      end: 10,
+    });
   });
 
   test("clamps the pre-layout sentinel and overrun", () => {
-    // Before the first layout the list reports -1 for both edges.
-    expect(windowFromViewport({ start: -1, endBuffered: -1 }, 100)).toEqual({ start: 0, end: 0 });
-    expect(windowFromViewport({ start: 0, endBuffered: 500 }, 10)).toEqual({ start: 0, end: 10 });
+    // Before the first layout the list reports -1 for every edge.
+    expect(windowFromViewport({ start: -1, end: -1, endBuffered: -1 }, 100)).toEqual({
+      start: 0,
+      visibleEnd: 0,
+      end: 0,
+    });
+    expect(windowFromViewport({ start: 0, end: 3, endBuffered: 500 }, 10)).toEqual({
+      start: 0,
+      visibleEnd: 4,
+      end: 10,
+    });
+  });
+
+  test("read-ahead never precedes the visible end", () => {
+    expect(windowFromViewport({ start: 0, end: 5, endBuffered: 2 }, 100)).toEqual({
+      start: 0,
+      visibleEnd: 6,
+      end: 6,
+    });
   });
 });
 
@@ -170,28 +191,62 @@ describe("buildDiffListProps", () => {
       startBuffered: 0,
       viewableItems: [],
     });
-    // `endBuffered` is inclusive; the row count clamps the exclusive end.
-    expect(onWindowChange).toHaveBeenCalledWith({ start: 1, end: 3 });
+    // The library's edges are inclusive; the row count clamps the exclusive ends.
+    expect(onWindowChange).toHaveBeenCalledWith({ start: 1, visibleEnd: 3, end: 3 });
   });
 
-  test("exposes the initial window so the first frame is pre-tokenized", () => {
-    expect(DEFAULT_INITIAL_WINDOW_ROWS).toBeGreaterThan(0);
+  test("the initial window is what the first frame tokenizes", () => {
+    // DiffView seeds its window from this, so the first render is highlighted
+    // before the list has reported a viewport.
+    expect(DEFAULT_INITIAL_WINDOW_ROWS).toBeGreaterThanOrEqual(25);
   });
 });
 
 describe("advanceListWindow", () => {
-  test("extends the prefix once the list moves past the step", () => {
-    const current = { start: 0, end: 50 };
-    expect(advanceListWindow(current, { start: 40, end: 80 }, 25)).toEqual({ start: 40, end: 80 });
+  const report = (visibleEnd: number, end: number, start = 0) => ({ start, visibleEnd, end });
+
+  test("covers visible rows immediately, with headroom", () => {
+    const grown = advanceListWindow({ start: 0, end: 50 }, report(60, 62), 25);
+    expect(grown).toEqual({ start: 0, end: 85 });
   });
 
-  test("holds the prefix for small movements (no re-tokenize per tick)", () => {
+  test("covers a short diff whose viewport runs past the initial window", () => {
+    // A 60-row diff in a viewport taller than the 50-row initial window, never
+    // scrolled: only a viewport report can extend the prefix, so it must.
+    expect(advanceListWindow({ start: 0, end: 50 }, report(60, 60), 25).end).toBeGreaterThanOrEqual(
+      60,
+    );
+  });
+
+  test("holds for read-ahead-only movement inside the step", () => {
     const current = { start: 0, end: 50 };
-    expect(advanceListWindow(current, { start: 20, end: 70 }, 25)).toBe(current);
+    expect(advanceListWindow(current, report(40, 70), 25)).toBe(current);
+  });
+
+  test("grows when read-ahead alone passes the step", () => {
+    expect(advanceListWindow({ start: 0, end: 50 }, report(45, 95), 25)).toEqual({
+      start: 0,
+      end: 95,
+    });
   });
 
   test("never shrinks, so scrolling back is already paid for", () => {
     const current = { start: 0, end: 200 };
-    expect(advanceListWindow(current, { start: 0, end: 40 }, 25)).toBe(current);
+    expect(advanceListWindow(current, report(0, 40), 25)).toBe(current);
+  });
+});
+
+describe("prefixRows", () => {
+  const rows = [1, 2, 3];
+
+  test("returns the array itself once the prefix covers it", () => {
+    expect(prefixRows(rows, 3)).toBe(rows);
+    expect(prefixRows(rows, 10)).toBe(rows);
+  });
+
+  test("slices below the end and clamps junk input", () => {
+    expect(prefixRows(rows, 2)).toEqual([1, 2]);
+    expect(prefixRows(rows, 0)).toEqual([]);
+    expect(prefixRows(rows, -5)).toEqual([]);
   });
 });

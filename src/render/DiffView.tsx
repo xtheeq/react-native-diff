@@ -26,8 +26,10 @@ import { DEFAULT_ROW_METRICS, type RowMetrics } from "./layout";
 import {
   advanceListWindow,
   DEFAULT_INITIAL_WINDOW_ROWS,
+  prefixRows,
   DEFAULT_TOKEN_WINDOW_STEP,
   type DiffListConfig,
+  type ListViewportReport,
   type ListWindow,
 } from "./legend-list";
 import { plainTextSegments } from "./tokenize-pipeline";
@@ -205,7 +207,8 @@ export function DiffView({
     end: Math.min(initialWindowRows, rowCount),
   }));
   const handleWindowChange = useCallback(
-    (next: ListWindow) => setWindow((current) => advanceListWindow(current, next, tokenWindowStep)),
+    (report: ListViewportReport) =>
+      setWindow((current) => advanceListWindow(current, report, tokenWindowStep)),
     [tokenWindowStep],
   );
 
@@ -214,10 +217,7 @@ export function DiffView({
   // opened above), so Shiki loses multi-line grammar state and colors the rest
   // of the window wrongly. Prefixing with the file start keeps grammar state
   // intact while still leaving the unseen tail untokenized.
-  const tokenizeRows = useMemo(
-    () => (window.end >= rowCount ? rows : rows.slice(0, window.end)),
-    [rows, rowCount, window.end],
-  );
+  const tokenizeRows = useMemo(() => prefixRows(rows, window.end), [rows, window.end]);
 
   const segments = useSideSegments(plain ? undefined : file, tokenizeRows, {
     deletionsLang: languages.deletions,

@@ -31,11 +31,21 @@ import { fixedRowSize, type RowMetrics } from "./layout";
 /** Row kinds the list pools separately when recycling items. */
 export type DiffRowType = DiffRow["kind"];
 
-/** Rows the list wants content for; tokenization covers `[0, end)`. */
+/** What the list reports about its viewport, as exclusive row ends. */
+export interface ListViewportReport {
+  /** First row the list considers visible. */
+  start: number;
+  /** Exclusive end of the rows the list says are visible. */
+  visibleEnd: number;
+  /** Exclusive end of the read-ahead range; never before `visibleEnd`. */
+  end: number;
+}
+
+/** The tokenization prefix: rows `[0, end)` carry highlighted content. */
 export interface ListWindow {
   /** First row the list considers visible. */
   start: number;
-  /** Exclusive end of the buffered range. */
+  /** Exclusive end of the tokenized prefix. */
   end: number;
 }
 
@@ -75,8 +85,8 @@ export interface BuildDiffListPropsInput {
   rows: DiffRow[];
   /** Renders one row; the list supplies identity, not us. */
   renderRow: (row: DiffRow, index: number) => ReactNode;
-  /** Receives the tokenization window whenever it changes. */
-  onWindowChange: (window: ListWindow) => void;
+  /** Receives the list's viewport report whenever it changes. */
+  onWindowChange: (report: ListViewportReport) => void;
   /** Identity token for everything rendered inside a row (see above). */
   extraData: unknown;
   ListHeaderComponent?: ReactElement | null;
@@ -104,38 +114,66 @@ export interface DiffListProps {
   ListHeaderComponent: ReactElement | null | undefined;
 }
 
-/** Rows the list must move past before the tokenization prefix is extended. */
+/** Rows of headroom the prefix keeps ahead of the visible rows. */
 export const DEFAULT_TOKEN_WINDOW_STEP = 25;
 
 /**
- * Decides when to extend the tokenization prefix.
+ * Extends the tokenization prefix for a new viewport report.
  *
  * Tokenizing re-runs Shiki from the file start on every change (a mid-file slice
- * has no grammar state), so following the viewport row by row would re-tokenize
- * on every scroll tick. The prefix therefore only grows once the list has moved
- * `step` rows past it, and never shrinks: those rows are already tokenized, and
- * dropping them would only pay for them again on the way back.
+ * has no grammar state), so this cannot follow the viewport row by row. It does
+ * two things, in this order of priority:
+ *
+ * 1. A row the list says is **visible** must never sit outside the prefix, or it
+ *    renders un-highlighted until the user scrolls — so the prefix jumps past
+ *    `visibleEnd` immediately, with at least `step` rows of headroom.
+ * 2. Growth for read-ahead alone waits until the report moves `step` rows past
+ *    the prefix, which bounds re-tokenizing to roughly one run per `step` rows.
+ *
+ * The prefix never shrinks: those rows are already tokenized, and dropping them
+ * would only pay for them again on the way back.
  */
 export function advanceListWindow(
   current: ListWindow,
-  next: ListWindow,
+  report: ListViewportReport,
   step: number = DEFAULT_TOKEN_WINDOW_STEP,
 ): ListWindow {
-  if (next.end > current.end + step) {
-    return { start: next.start, end: next.end };
+  if (report.visibleEnd > current.end) {
+    return { start: report.start, end: Math.max(report.end, report.visibleEnd + step) };
+  }
+  if (report.end > current.end + step) {
+    return { start: report.start, end: report.end };
   }
   return current;
 }
 
-/** Converts a list viewport report into the window we tokenize. */
+/**
+ * The rows to tokenize for a prefix end.
+ *
+ * Returns the array itself when the prefix covers it, so the common
+ * "everything is visible" case allocates nothing.
+ */
+export function prefixRows<T>(rows: readonly T[], end: number): readonly T[] {
+  if (end >= rows.length) {
+    return rows;
+  }
+  return end <= 0 ? EMPTY_ROWS : rows.slice(0, end);
+}
+
+const EMPTY_ROWS: readonly never[] = [];
+
+/**
+ * Normalizes a list viewport report: the library's edges are inclusive and are
+ * `-1` before the first layout, so both are clamped to `[0, rowCount]`.
+ */
 export function windowFromViewport(
-  viewport: { start: number; endBuffered: number },
+  viewport: { start: number; end: number; endBuffered: number },
   rowCount: number,
-): ListWindow {
-  // Before the first layout the list reports -1 for both edges.
-  const start = Math.max(0, viewport.start);
-  const end = Math.max(start, Math.min(rowCount, viewport.endBuffered + 1));
-  return { start, end };
+): ListViewportReport {
+  const clamp = (inclusiveEnd: number) => Math.max(0, Math.min(rowCount, inclusiveEnd + 1));
+  const start = Math.max(0, Math.min(rowCount, viewport.start));
+  const visibleEnd = Math.max(start, clamp(viewport.end));
+  return { start, visibleEnd, end: Math.max(visibleEnd, clamp(viewport.endBuffered)) };
 }
 
 /**
