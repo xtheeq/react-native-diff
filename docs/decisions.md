@@ -97,3 +97,53 @@ against the reference sources at `/home/atheeq/src/pierre` (`@pierre/diffs`
 - **`codeToTokensBase` is synchronous** on a fine-grained
   `createHighlighterCore` instance (the `Promise` overload belongs to the
   lazy singleton-shorthand API), matching the guide §10.2 usage.
+
+## Phase 4 (v0.4) — review pass against the reference
+
+Findings from re-reading the core against `@pierre/diffs` and fixing them, each
+committed separately:
+
+- **`intersectDecorationsWithTokens` mutated its input.** `normalizeRanges`
+  seeded its merge list with the caller's first range object and grew it in
+  place, so the memoized decoration maps widened on every re-render. Merging now
+  returns fresh ranges.
+- **Tokenization must take a prefix, not a window.** The v0.4 plan asserted that
+  windowed highlighting "matches pierre's windowed-highlight behavior"; it does
+  not — upstream forces `startingLine = 0; totalLines = Infinity` whenever it
+  highlights, because a mid-file slice has no grammar state. `DiffView` now
+  tokenizes `[0, windowEnd)` per side.
+- **Languages resolve per side.** `resolveDiffLanguages` mirrors upstream's
+  `getDiffLanguages`: an explicit override applies to both sides, otherwise
+  deletions resolve from `prevName` and additions from `name`, and the model's
+  `lang` from `parseDiffFromFile` reaches the view.
+- **Plain-text rows no longer keep their line terminator.** Shiki strips it from
+  tokenized lines; the plain fallback did not, so un-highlighted rows were one
+  line taller than the layout reserved.
+- **Annotations are indexed by side + line number.** `annotationsForRow` scanned
+  the whole list and `DiffView` called it twice per row (layout extras +
+  render); both now share one index per render pass.
+- **One theme source.** `DiffScheme` was declared twice and `DiffView` ignored
+  `DiffThemeProvider`, so the provider had no effect. The type and pure
+  `resolveScheme`/`resolveChromeTheme` helpers live in `themes.ts`; `DiffView`
+  defers to the nearest provider when it has no view-level overrides.
+- **Rendered sizes come from the theme.** `DiffRow`/`DiffSeparatorRow` hardcoded
+  20/28px while the layout math used the metric props, so overriding a metric
+  desynced `getItemLayout` from what rendered; `DiffTheme.typography` had no
+  consumer at all. Components now read typography + one shared `RowMetrics`, and
+  `tabSize` drives a unit-tested `expandTabs` (RN has no `tab-size`).
+- **The `react-native` subpath ships.** `index.rn.tsx` was orphaned; the build
+  emits both entries and `react`/`react-native`/`@shikijs/core`/
+  `react-native-shiki-engine` are optional peer dependencies, which also stops
+  the bundler inlining React's jsx runtime.
+
+Still open (needs a product decision, not a bug): **the ported row-window
+machinery in `rows.ts` is inert.** `computeDiffRows` always calls
+`iterateOverDiff(..., 0, Infinity, ...)` and slices the materialized array, so
+the binary-search seek, hull clipping and range mapping never run in production.
+Either wire `startRow`/`rowCount` to the seek (bounded allocation for very large
+diffs, the v0.4 intent) or delete the shadow implementation.
+
+Deviations kept deliberately, now documented rather than claimed as parity:
+`tokenizeMaxLength` counts **characters** here (upstream counts **lines**), and
+partial diffs still cannot expand context (upstream hydrates them from loaded
+file contents via `hydratePartialDiff`).
