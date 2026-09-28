@@ -144,7 +144,7 @@ export function computeDiffRows(file: DiffFile, options: ComputeDiffRowsOptions 
   // over the full range and slice the result. The ported walker's own
   // `startingLine`/`totalLines` window (line-row space) is retained for the
   // later virtualization pass (GUIDE §14).
-  iterateOverDiff(file, diffStyle, 0, Infinity, expanded, collapsedContextThreshold, (props) => {
+  iterateOverDiff(file, diffStyle, expanded, collapsedContextThreshold, (props) => {
     const { hunkIndex, hunk, collapsedBefore, collapsedAfter, type, deletion, addition } = props;
     if (collapsedBefore > 0) {
       rows.push({
@@ -230,7 +230,7 @@ function rowsLineType(cells: LineCells): RenderedLineType {
 }
 
 // ---------------------------------------------------------------------------
-// Iteration internals (ported from iterateOverDiff.ts)
+// Iteration (ported from iterateOverDiff.ts)
 // ---------------------------------------------------------------------------
 
 interface RowLineMetadata {
@@ -255,114 +255,27 @@ type RowEmitCallback = (props: RowEmitProps) => void;
 
 type DiffStyle = "unified" | "split";
 
-interface IterationState {
-  isWindowedHighlight: boolean;
-  viewportStart: number;
-  viewportEnd: number;
-  splitCount: number;
-  unifiedCount: number;
-  shouldBreak(): boolean;
-  shouldSkip(unifiedHeight: number, splitHeight: number): boolean;
-  incrementCounts(unifiedValue: number, splitValue: number): void;
-  isInWindow(unifiedHeight: number, splitHeight: number): boolean;
-  isInUnifiedWindow(height: number): boolean;
-  isInSplitWindow(height: number): boolean;
-  emit(props: RowEmitProps, silent?: boolean): boolean;
-  callback: RowEmitCallback;
-}
-
+/**
+ * Walks a diff once in render order, emitting one callback per line row.
+ *
+ * The walk always covers the whole diff: collapsed gaps are reported through
+ * `collapsedBefore` / `collapsedAfter` on the rows they attach to, and
+ * `computeDiffRows` turns those into separator rows. Windowing belongs to the
+ * render list (`startRow` / `rowCount` slice the emitted array), so the walker
+ * keeps no cursor state — this is the reference's `iterateOverDiff` with its
+ * windowed-highlighting branches removed.
+ */
 function iterateOverDiff(
   diff: DiffFile,
   diffStyle: DiffStyle,
-  startingLine: number,
-  totalLines: number,
   expandedHunks: Map<number, HunkExpansionRegion> | true | undefined,
   collapsedContextThreshold: number,
   callback: RowEmitCallback,
 ): void {
-  const iterationStart = getIterationStartState({
-    diff,
-    diffStyle,
-    startingLine,
-    expandedHunks,
-    collapsedContextThreshold,
-  });
-  const state: IterationState = {
-    viewportStart: startingLine,
-    viewportEnd: startingLine + totalLines,
-    isWindowedHighlight: startingLine > 0 || totalLines < Infinity,
-    splitCount: iterationStart.splitCount,
-    unifiedCount: iterationStart.unifiedCount,
-    callback,
-    shouldBreak() {
-      if (!state.isWindowedHighlight) {
-        return false;
-      }
-      const breakUnified = state.unifiedCount >= startingLine + totalLines;
-      const breakSplit = state.splitCount >= startingLine + totalLines;
-      return diffStyle === "unified" ? breakUnified : breakSplit;
-    },
-    shouldSkip(unifiedCount: number, splitCount: number) {
-      if (!state.isWindowedHighlight) {
-        return false;
-      }
-      const skipUnified = unifiedCount > 0 && state.unifiedCount + unifiedCount <= startingLine;
-      const skipSplit = splitCount > 0 && state.splitCount + splitCount <= startingLine;
-      return diffStyle === "unified" ? skipUnified : skipSplit;
-    },
-    incrementCounts(unifiedValue: number, splitValue: number) {
-      if (diffStyle === "unified") {
-        state.unifiedCount += unifiedValue;
-      } else {
-        state.splitCount += splitValue;
-      }
-    },
-    isInWindow(unifiedHeight: number, splitHeight: number) {
-      if (!state.isWindowedHighlight) {
-        return true;
-      }
-      const unifiedInWindow = state.isInUnifiedWindow(unifiedHeight);
-      const splitInWindow = state.isInSplitWindow(splitHeight);
-      return diffStyle === "unified" ? unifiedInWindow : splitInWindow;
-    },
-    isInUnifiedWindow(unifiedHeight: number) {
-      return (
-        !state.isWindowedHighlight ||
-        (state.unifiedCount >= startingLine - unifiedHeight &&
-          state.unifiedCount < startingLine + totalLines)
-      );
-    },
-    isInSplitWindow(splitHeight: number) {
-      return (
-        !state.isWindowedHighlight ||
-        (state.splitCount >= startingLine - splitHeight &&
-          state.splitCount < startingLine + totalLines)
-      );
-    },
-    emit(props: RowEmitProps, silent = false): boolean {
-      if (!silent) {
-        if (diffStyle === "unified") {
-          state.unifiedCount += 1;
-        } else {
-          state.splitCount += 1;
-        }
-      }
-      state.callback(props);
-      return false;
-    },
-  };
-
-  hunkIterator: for (
-    let hunkIndex = iterationStart.hunkIndex;
-    hunkIndex < diff.hunks.length;
-    hunkIndex++
-  ) {
+  for (let hunkIndex = 0; hunkIndex < diff.hunks.length; hunkIndex++) {
     const hunk = diff.hunks[hunkIndex];
     if (hunk == null) {
       throw new Error("iterateOverDiff: invalid hunk index");
-    }
-    if (state.shouldBreak()) {
-      break;
     }
 
     const deletionBoundary = getHunkSideStartBoundary(hunk.deletionStart, hunk.deletionCount);
@@ -388,8 +301,8 @@ function iterateOverDiff(
             collapsedContextThreshold,
           })
         : undefined;
-    const expandedLineCount = leadingRegion.fromStart + leadingRegion.fromEnd;
 
+    // A file's trailing collapsed gap rides on the final row of the last hunk.
     const getTrailingCollapsedAfter = (unifiedRowIndex: number, splitRowIndex: number) => {
       if (
         trailingRegion == null ||
@@ -408,17 +321,20 @@ function iterateOverDiff(
         : 0;
     };
 
-    let consumedCollapsed = leadingRegion.collapsedLines === 0;
+    // A hunk's leading gap becomes one separator, attached to the first row the
+    // hunk emits (whatever kind it is), so `consumePendingCollapsed` is
+    // consumed on first use.
+    let collapsedConsumed = leadingRegion.collapsedLines === 0;
     const consumePendingCollapsed = () => {
-      if (consumedCollapsed) {
+      if (collapsedConsumed) {
         return 0;
       }
-      consumedCollapsed = true;
+      collapsedConsumed = true;
       return leadingRegion.collapsedLines;
     };
 
     // Leading expanded region: context slices at the edges of a collapsed gap.
-    if (!state.shouldSkip(expandedLineCount, expandedLineCount)) {
+    {
       let unifiedRow = hunk.unifiedLineStart - leadingRegion.rangeSize;
       let splitRow = hunk.splitLineStart - leadingRegion.rangeSize;
 
@@ -427,34 +343,32 @@ function iterateOverDiff(
       let deletionLineNumber = deletionBoundary + 1 - leadingRegion.rangeSize;
       let additionLineNumber = additionBoundary + 1 - leadingRegion.rangeSize;
 
-      if (
-        walkContextLines(state, leadingRegion.fromStart, diffStyle, (index) => {
-          return state.emit({
-            hunkIndex,
-            hunk,
-            collapsedBefore: 0,
-            collapsedAfter: 0,
-            type: "context-expanded",
-            deletion: {
-              lineNumber: deletionLineNumber + index,
-              lineIndex: deletionLineIndex + index,
-              noEOFCR: false,
-              unifiedRow: unifiedRow + index,
-              splitRow: splitRow + index,
-            },
-            addition: {
-              unifiedRow: unifiedRow + index,
-              splitRow: splitRow + index,
-              lineIndex: additionLineIndex + index,
-              lineNumber: additionLineNumber + index,
-              noEOFCR: false,
-            },
-          });
-        })
-      ) {
-        break hunkIterator;
+      // The top slice renders above the (still collapsed) gap.
+      for (let index = 0; index < leadingRegion.fromStart; index++) {
+        callback({
+          hunkIndex,
+          hunk,
+          collapsedBefore: 0,
+          collapsedAfter: 0,
+          type: "context-expanded",
+          deletion: {
+            lineNumber: deletionLineNumber + index,
+            lineIndex: deletionLineIndex + index,
+            noEOFCR: false,
+            unifiedRow: unifiedRow + index,
+            splitRow: splitRow + index,
+          },
+          addition: {
+            unifiedRow: unifiedRow + index,
+            splitRow: splitRow + index,
+            lineIndex: additionLineIndex + index,
+            lineNumber: additionLineNumber + index,
+            noEOFCR: false,
+          },
+        });
       }
 
+      // The bottom slice renders below the gap, so it carries the separator.
       unifiedRow = hunk.unifiedLineStart - leadingRegion.fromEnd;
       splitRow = hunk.splitLineStart - leadingRegion.fromEnd;
 
@@ -462,47 +376,29 @@ function iterateOverDiff(
       additionLineIndex = additionStartIndex - leadingRegion.fromEnd;
       deletionLineNumber = deletionBoundary + 1 - leadingRegion.fromEnd;
       additionLineNumber = additionBoundary + 1 - leadingRegion.fromEnd;
-      if (
-        walkContextLines(
-          state,
-          leadingRegion.fromEnd,
-          diffStyle,
-          (index) => {
-            return state.emit({
-              hunkIndex,
-              hunk,
-              collapsedBefore: consumePendingCollapsed(),
-              collapsedAfter: 0,
-              type: "context-expanded",
-              deletion: {
-                lineNumber: deletionLineNumber + index,
-                lineIndex: deletionLineIndex + index,
-                noEOFCR: false,
-                unifiedRow: unifiedRow + index,
-                splitRow: splitRow + index,
-              },
-              addition: {
-                unifiedRow: unifiedRow + index,
-                splitRow: splitRow + index,
-                lineIndex: additionLineIndex + index,
-                lineNumber: additionLineNumber + index,
-                noEOFCR: false,
-              },
-            });
+      for (let index = 0; index < leadingRegion.fromEnd; index++) {
+        callback({
+          hunkIndex,
+          hunk,
+          collapsedBefore: consumePendingCollapsed(),
+          collapsedAfter: 0,
+          type: "context-expanded",
+          deletion: {
+            lineNumber: deletionLineNumber + index,
+            lineIndex: deletionLineIndex + index,
+            noEOFCR: false,
+            unifiedRow: unifiedRow + index,
+            splitRow: splitRow + index,
           },
-          () => {
-            // The collapsed separator belongs before this fromEnd slice. If
-            // the render window starts inside the slice, consume it with the
-            // skipped rows so it is not attached to the first emitted row.
-            consumePendingCollapsed();
+          addition: {
+            unifiedRow: unifiedRow + index,
+            splitRow: splitRow + index,
+            lineIndex: additionLineIndex + index,
+            lineNumber: additionLineNumber + index,
+            noEOFCR: false,
           },
-        )
-      ) {
-        break hunkIterator;
+        });
       }
-    } else {
-      state.incrementCounts(expandedLineCount, expandedLineCount);
-      consumePendingCollapsed();
     }
 
     let unifiedRow = hunk.unifiedLineStart;
@@ -515,60 +411,37 @@ function iterateOverDiff(
     const lastContent = hunk.hunkContent[hunk.hunkContent.length - 1];
 
     for (const content of hunk.hunkContent) {
-      if (state.shouldBreak()) {
-        break hunkIterator;
-      }
-
       const isLastContent = content === lastContent;
 
       // Hunk context content.
       if (content.type === "context") {
-        if (!state.shouldSkip(content.lines, content.lines)) {
-          if (
-            walkContextLines(
-              state,
-              content.lines,
-              diffStyle,
-              (index) => {
-                const isLastLine = isLastContent && index === content.lines - 1;
-                const unifiedRowIndex = unifiedRow + index;
-                const splitRowIndex = splitRow + index;
-                return state.emit({
-                  hunkIndex,
-                  hunk,
-                  collapsedBefore: consumePendingCollapsed(),
-                  collapsedAfter: getTrailingCollapsedAfter(unifiedRowIndex, splitRowIndex),
-                  type: "context",
-                  deletion: {
-                    lineNumber: deletionLineNumber + index,
-                    lineIndex: deletionLineIndex + index,
-                    noEOFCR: isLastLine && hunk.noEOFCRDeletions,
-                    unifiedRow: unifiedRowIndex,
-                    splitRow: splitRowIndex,
-                  },
-                  addition: {
-                    unifiedRow: unifiedRowIndex,
-                    splitRow: splitRowIndex,
-                    lineIndex: additionLineIndex + index,
-                    lineNumber: additionLineNumber + index,
-                    noEOFCR: isLastLine && hunk.noEOFCRAdditions,
-                  },
-                });
-              },
-              () => {
-                // When windowing starts inside context content, the leading
-                // separator was above the visible range and should not be
-                // emitted on the first rendered context line.
-                consumePendingCollapsed();
-              },
-            )
-          ) {
-            break hunkIterator;
-          }
-        } else {
-          state.incrementCounts(content.lines, content.lines);
-          consumePendingCollapsed();
+        for (let index = 0; index < content.lines; index++) {
+          const isLastLine = isLastContent && index === content.lines - 1;
+          const unifiedRowIndex = unifiedRow + index;
+          const splitRowIndex = splitRow + index;
+          callback({
+            hunkIndex,
+            hunk,
+            collapsedBefore: consumePendingCollapsed(),
+            collapsedAfter: getTrailingCollapsedAfter(unifiedRowIndex, splitRowIndex),
+            type: "context",
+            deletion: {
+              lineNumber: deletionLineNumber + index,
+              lineIndex: deletionLineIndex + index,
+              noEOFCR: isLastLine && hunk.noEOFCRDeletions,
+              unifiedRow: unifiedRowIndex,
+              splitRow: splitRowIndex,
+            },
+            addition: {
+              unifiedRow: unifiedRowIndex,
+              splitRow: splitRowIndex,
+              lineIndex: additionLineIndex + index,
+              lineNumber: additionLineNumber + index,
+              noEOFCR: isLastLine && hunk.noEOFCRAdditions,
+            },
+          });
         }
+
         unifiedRow += content.lines;
         splitRow += content.lines;
 
@@ -581,50 +454,37 @@ function iterateOverDiff(
       else {
         const splitCount = Math.max(content.deletions, content.additions);
         const unifiedCount = content.deletions + content.additions;
-        const shouldSkipChange = state.shouldSkip(unifiedCount, splitCount);
-        if (!shouldSkipChange) {
-          const iterationRanges = getChangeIterationRanges(state, content, diffStyle);
-          const firstRangeStart = iterationRanges[0]?.[0] ?? 0;
-          if (firstRangeStart > 0) {
-            // Change rows can be windowed from the middle of the block too;
-            // in that case the leading separator belongs to skipped rows.
-            consumePendingCollapsed();
-          }
-          for (const [rangeStart, rangeEnd] of iterationRanges) {
-            for (let index = rangeStart; index < rangeEnd; index++) {
-              const unifiedRowIndex = unifiedRow + index;
-              const splitRowIndex =
-                diffStyle === "unified"
-                  ? splitRow + (index < content.deletions ? index : index - content.deletions)
-                  : splitRow + index;
-              const collapsedAfter = getTrailingCollapsedAfter(unifiedRowIndex, splitRowIndex);
-              state.emit(
-                getChangeLineData({
-                  hunkIndex,
-                  hunk,
-                  collapsedBefore: consumePendingCollapsed(),
-                  collapsedAfter,
-                  diffStyle,
-                  index,
-                  unifiedRow,
-                  splitRow,
-                  additionLineIndex,
-                  deletionLineIndex,
-                  additionLineNumber,
-                  deletionLineNumber,
-                  content,
-                  isLastContent,
-                  unifiedCount,
-                  splitCount,
-                }),
-                true,
-              );
-            }
-          }
+        const rowCount = diffStyle === "unified" ? unifiedCount : splitCount;
+
+        for (let index = 0; index < rowCount; index++) {
+          const unifiedRowIndex = unifiedRow + index;
+          const splitRowIndex =
+            diffStyle === "unified"
+              ? splitRow + (index < content.deletions ? index : index - content.deletions)
+              : splitRow + index;
+          callback(
+            getChangeLineData({
+              hunkIndex,
+              hunk,
+              collapsedBefore: consumePendingCollapsed(),
+              collapsedAfter: getTrailingCollapsedAfter(unifiedRowIndex, splitRowIndex),
+              diffStyle,
+              index,
+              unifiedRow,
+              splitRow,
+              additionLineIndex,
+              deletionLineIndex,
+              additionLineNumber,
+              deletionLineNumber,
+              content,
+              isLastContent,
+              unifiedCount,
+              splitCount,
+            }),
+          );
         }
 
         consumePendingCollapsed();
-        state.incrementCounts(unifiedCount, splitCount);
         unifiedRow += unifiedCount;
         splitRow += splitCount;
         deletionLineIndex += content.deletions;
@@ -637,363 +497,37 @@ function iterateOverDiff(
     if (trailingRegion != null) {
       const { collapsedLines, fromStart, fromEnd } = trailingRegion;
       const len = fromStart + fromEnd;
-      if (
-        walkContextLines(
-          state,
-          len,
-          diffStyle,
-          (index) => {
-            const isLastLine = index === len - 1;
-            return state.emit({
-              hunkIndex: diff.hunks.length,
-              hunk: undefined,
-              collapsedBefore: 0,
-              collapsedAfter: isLastLine ? collapsedLines : 0,
-              type: "context-expanded",
-              deletion: {
-                lineNumber: deletionLineNumber + index,
-                lineIndex: deletionLineIndex + index,
-                noEOFCR: false,
-                unifiedRow: unifiedRow + index,
-                splitRow: splitRow + index,
-              },
-              addition: {
-                unifiedRow: unifiedRow + index,
-                splitRow: splitRow + index,
-                lineIndex: additionLineIndex + index,
-                lineNumber: additionLineNumber + index,
-                noEOFCR: false,
-              },
-            });
+      for (let index = 0; index < len; index++) {
+        const isLastLine = index === len - 1;
+        callback({
+          hunkIndex: diff.hunks.length,
+          hunk: undefined,
+          collapsedBefore: 0,
+          collapsedAfter: isLastLine ? collapsedLines : 0,
+          type: "context-expanded",
+          deletion: {
+            lineNumber: deletionLineNumber + index,
+            lineIndex: deletionLineIndex + index,
+            noEOFCR: false,
+            unifiedRow: unifiedRow + index,
+            splitRow: splitRow + index,
           },
-          undefined,
-          () => state.shouldBreak(),
-        )
-      ) {
-        break hunkIterator;
+          addition: {
+            unifiedRow: unifiedRow + index,
+            splitRow: splitRow + index,
+            lineIndex: additionLineIndex + index,
+            lineNumber: additionLineNumber + index,
+            noEOFCR: false,
+          },
+        });
       }
     }
   }
 }
 
 // ---------------------------------------------------------------------------
-// Window seek
+// Change-row data
 // ---------------------------------------------------------------------------
-
-interface IterationStartStateProps {
-  diff: DiffFile;
-  diffStyle: DiffStyle;
-  startingLine: number;
-  collapsedContextThreshold: number;
-  expandedHunks: Map<number, HunkExpansionRegion> | true | undefined;
-}
-
-interface HunkPrefixCount {
-  splitCount: number;
-  unifiedCount: number;
-}
-
-interface IterationStartState {
-  hunkIndex: number;
-  splitCount: number;
-  unifiedCount: number;
-}
-
-/**
- * Seek the iterator to the hunk that contains `startingLine` without changing
- * the public meaning of `startingLine`: it is a dense rendered-row index.
- * Hunk prefix counts are binary-searched to find the first hunk whose
- * rendered rows cross `startingLine`, seeding the running counters as if every
- * prior hunk had already been walked.
- */
-function getIterationStartState({
-  diff,
-  diffStyle,
-  startingLine,
-  expandedHunks,
-  collapsedContextThreshold,
-}: IterationStartStateProps): IterationStartState {
-  if (startingLine <= 0) {
-    return { hunkIndex: 0, splitCount: 0, unifiedCount: 0 };
-  }
-
-  const prefixCounts = getHunkPrefixCounts({
-    diff,
-    expandedHunks,
-    collapsedContextThreshold,
-  });
-
-  let low = 0;
-  let high = diff.hunks.length - 1;
-  let result = diff.hunks.length;
-
-  while (low <= high) {
-    const mid = (low + high) >> 1;
-    const counts = prefixCounts[mid + 1];
-    if (counts == null) {
-      throw new Error("iterateOverDiff: invalid hunk prefix index");
-    }
-    const selectedCount = diffStyle === "unified" ? counts.unifiedCount : counts.splitCount;
-
-    if (selectedCount > startingLine) {
-      result = mid;
-      high = mid - 1;
-    } else {
-      low = mid + 1;
-    }
-  }
-
-  if (result >= diff.hunks.length) {
-    const counts = prefixCounts[diff.hunks.length];
-    if (counts == null) {
-      throw new Error("iterateOverDiff: invalid terminal hunk prefix index");
-    }
-    return {
-      hunkIndex: diff.hunks.length,
-      splitCount: counts.splitCount,
-      unifiedCount: counts.unifiedCount,
-    };
-  }
-
-  const counts = prefixCounts[result];
-  if (counts == null) {
-    throw new Error("iterateOverDiff: invalid selected hunk prefix index");
-  }
-  return {
-    hunkIndex: result,
-    splitCount: counts.splitCount,
-    unifiedCount: counts.unifiedCount,
-  };
-}
-
-/**
- * Build cumulative rendered-row counts at every hunk boundary for the current
- * expansion state. Entry 0 is zero rows before the first hunk; entry N is the
- * split/unified row count after hunks [0, N).
- */
-function getHunkPrefixCounts({
-  diff,
-  expandedHunks,
-  collapsedContextThreshold,
-}: Omit<IterationStartStateProps, "diffStyle" | "startingLine">): HunkPrefixCount[] {
-  let splitCount = 0;
-  let unifiedCount = 0;
-  const finalHunkIndex = diff.hunks.length - 1;
-  const prefixCounts: HunkPrefixCount[] = [{ splitCount: 0, unifiedCount: 0 }];
-
-  for (let index = 0; index < diff.hunks.length; index++) {
-    const hunk = diff.hunks[index];
-    if (hunk == null) {
-      throw new Error("iterateOverDiff: invalid hunk summary index");
-    }
-
-    const leadingRegion = getExpandedRegion({
-      isPartial: diff.isPartial,
-      rangeSize: hunk.collapsedBefore,
-      expandedHunks,
-      hunkIndex: index,
-      collapsedContextThreshold,
-    });
-    const leadingCount = leadingRegion.fromStart + leadingRegion.fromEnd;
-    splitCount += leadingCount + hunk.splitLineCount;
-    unifiedCount += leadingCount + hunk.unifiedLineCount;
-
-    const trailingRegion =
-      index === finalHunkIndex
-        ? getTrailingExpandedRegion({
-            fileDiff: diff,
-            hunkIndex: index,
-            expandedHunks,
-            collapsedContextThreshold,
-          })
-        : undefined;
-    if (trailingRegion != null) {
-      const trailingCount = trailingRegion.fromStart + trailingRegion.fromEnd;
-      splitCount += trailingCount;
-      unifiedCount += trailingCount;
-    }
-
-    prefixCounts.push({ splitCount, unifiedCount });
-  }
-
-  return prefixCounts;
-}
-
-// ---------------------------------------------------------------------------
-// Context and change-row walking
-// ---------------------------------------------------------------------------
-
-type ChangeContentSide = "deletions" | "additions";
-type LineIterationBounds = [startIndex: number, endIndex: number];
-
-/**
- * Clip a run of context rows to a single bounded hull around the active
- * rendered window.
- */
-function getContextLineIterationBounds(
-  state: IterationState,
-  count: number,
-  diffStyle: DiffStyle,
-): LineIterationBounds {
-  if (!state.isWindowedHighlight || count <= 0) {
-    return [0, count];
-  }
-
-  const viewportStart = state.viewportStart;
-  const viewportEnd = state.viewportEnd;
-  const ranges: LineIterationBounds[] = [];
-  const pushRange = (currentCount: number): void => {
-    const start = Math.max(0, viewportStart - currentCount);
-    const end = Math.min(count, viewportEnd - currentCount);
-    if (end > start) {
-      ranges.push([start, end]);
-    }
-  };
-
-  if (diffStyle !== "split") {
-    pushRange(state.unifiedCount);
-  }
-  if (diffStyle !== "unified") {
-    pushRange(state.splitCount);
-  }
-
-  if (ranges.length === 0) {
-    return [0, 0];
-  }
-
-  let start = ranges[0][0];
-  let end = ranges[0][1];
-  for (let index = 1; index < ranges.length; index++) {
-    const range = ranges[index];
-    start = Math.min(start, range[0]);
-    end = Math.max(end, range[1]);
-  }
-  return [start, end];
-}
-
-/**
- * Walk context rows through the active window, keeping split and unified
- * counters aligned. Returns true when iteration should stop.
- */
-function walkContextLines(
-  state: IterationState,
-  count: number,
-  diffStyle: DiffStyle,
-  callback: (index: number) => boolean | void,
-  onSkippedStart?: () => void,
-  shouldBreak?: () => boolean,
-): boolean {
-  const [startIndex, endIndex] = getContextLineIterationBounds(state, count, diffStyle);
-  if (startIndex > 0) {
-    state.incrementCounts(startIndex, startIndex);
-    onSkippedStart?.();
-  }
-
-  let index = startIndex;
-  while (index < count) {
-    if (shouldBreak?.() === true) {
-      return true;
-    }
-    if (index >= endIndex) {
-      state.incrementCounts(count - index, count - index);
-      break;
-    }
-    if (state.isInWindow(0, 0)) {
-      if (callback(index) === true) {
-        return true;
-      }
-    } else {
-      state.incrementCounts(1, 1);
-    }
-    index++;
-  }
-
-  return false;
-}
-
-/**
- * Clip a change block to the rows that can be visible in the active
- * coordinate space.
- */
-function getChangeIterationRanges(
-  state: IterationState,
-  content: ChangeBlock,
-  diffStyle: DiffStyle,
-): LineIterationBounds[] {
-  if (!state.isWindowedHighlight) {
-    return [
-      [
-        0,
-        diffStyle === "unified"
-          ? content.deletions + content.additions
-          : Math.max(content.deletions, content.additions),
-      ],
-    ];
-  }
-  const useUnified = diffStyle !== "split";
-  const useSplit = diffStyle !== "unified";
-  const iterationSpace = diffStyle === "unified" ? "unified" : "split";
-  const iterationRanges: LineIterationBounds[] = [];
-  const getVisibleRange = (start: number, count: number): LineIterationBounds | undefined => {
-    const end = start + count;
-    if (end <= state.viewportStart || start >= state.viewportEnd) {
-      return undefined;
-    }
-    const visibleStart = Math.max(0, state.viewportStart - start);
-    const visibleEnd = Math.min(count, state.viewportEnd - start);
-    return visibleEnd > visibleStart ? [visibleStart, visibleEnd] : undefined;
-  };
-  const mapRangeToIteration = (
-    range: LineIterationBounds,
-    kind: ChangeContentSide,
-  ): LineIterationBounds => {
-    if (iterationSpace === "split") {
-      return range;
-    }
-    return kind === "additions"
-      ? [range[0] + content.deletions, range[1] + content.deletions]
-      : range;
-  };
-  const pushRange = (range: LineIterationBounds | undefined, kind: ChangeContentSide) => {
-    if (range == null) {
-      return;
-    }
-    const [start, end] = mapRangeToIteration(range, kind);
-    if (end > start) {
-      iterationRanges.push([start, end]);
-    }
-  };
-
-  if (useUnified) {
-    pushRange(getVisibleRange(state.unifiedCount, content.deletions), "deletions");
-    pushRange(
-      getVisibleRange(state.unifiedCount + content.deletions, content.additions),
-      "additions",
-    );
-  }
-
-  if (useSplit) {
-    pushRange(getVisibleRange(state.splitCount, content.deletions), "deletions");
-    pushRange(getVisibleRange(state.splitCount, content.additions), "additions");
-  }
-
-  if (iterationRanges.length === 0) {
-    return iterationRanges;
-  }
-
-  iterationRanges.sort((a, b) => a[0] - b[0]);
-  const merged: LineIterationBounds[] = [iterationRanges[0]];
-  for (const [start, end] of iterationRanges.slice(1)) {
-    const last = merged[merged.length - 1];
-    if (start <= last[1]) {
-      last[1] = Math.max(last[1], end);
-    } else {
-      merged.push([start, end]);
-    }
-  }
-
-  return merged;
-}
 
 interface GetChangeLineDataProps {
   hunkIndex: number;

@@ -181,11 +181,13 @@ annotations (or file-level `lineNumber: 0`) render beneath their rows.
 
 **Virtualization (v0.4):** `virtualize` defaults to `'auto'` — above
 `virtualizeThreshold` (default 500) rows, rendering switches to `FlatList`
-with exact `getItemLayout` (per-row prefix sums; `rowHeight` 20, `hunkHeight`
-28, `annotationHeight` 20, `noEofHeight` 16). Tokenization is **windowed** to
-the visible rows ∪ `windowMargin`, so scrolling a 10k-line diff never
-tokenizes the whole file; `tokenizeMaxLength` (default 100 000 chars per side)
-degrades past-huge sides to plain text.
+with exact `getItemLayout` (per-row prefix sums; `rowHeight` from the theme's
+`codeLineHeight`, `hunkHeight` 28, `annotationHeight` 20, `noEofHeight` 16).
+Tokenization follows the viewport **as a prefix** — rows from the file start
+through the visible window — never a mid-file slice, so Shiki keeps its
+multi-line grammar state; the unseen tail stays untokenized, and
+`tokenizeMaxLength` (default 100 000 chars per side) degrades past-huge sides
+to plain text.
 
 ## Model & cache
 

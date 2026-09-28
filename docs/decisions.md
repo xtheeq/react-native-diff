@@ -136,12 +136,17 @@ committed separately:
   `react-native-shiki-engine` are optional peer dependencies, which also stops
   the bundler inlining React's jsx runtime.
 
-Still open (needs a product decision, not a bug): **the ported row-window
-machinery in `rows.ts` is inert.** `computeDiffRows` always calls
-`iterateOverDiff(..., 0, Infinity, ...)` and slices the materialized array, so
-the binary-search seek, hull clipping and range mapping never run in production.
-Either wire `startRow`/`rowCount` to the seek (bounded allocation for very large
-diffs, the v0.4 intent) or delete the shadow implementation.
+Settled: **the ported row-window machinery was removed.** `computeDiffRows`
+always walked the whole diff and sliced, so the binary-search seek, hull
+clipping and range mapping in `rows.ts` never ran: they were a second windowing
+implementation in _line-row_ space while the public window
+(`startRow`/`rowCount`) is in _final-row_ space, separators included. Removing
+them (466 lines) leaves one walker with no cursor state, and windowed
+_derivation_ stays the render list's job — `FlatList` with exact
+`getItemLayout` today, a recycler later. `tests/rows-matrix.test.ts` pins the
+walker's invariants across 12 fixtures × styles × thresholds × expansion
+states, which is what made the deletion safe: before/after row digests for all
+720 combinations are byte-identical.
 
 Deviations kept deliberately, now documented rather than claimed as parity:
 `tokenizeMaxLength` counts **characters** here (upstream counts **lines**), and
