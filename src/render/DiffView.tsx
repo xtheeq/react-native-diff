@@ -9,7 +9,7 @@ import {
 } from "../annotations";
 import { expandRegion, type ExpansionDirection } from "../expansion";
 import type { DiffFile } from "../model";
-import { getFiletypeFromFileName, isPlainLanguage } from "../language";
+import { isPlainLanguage, resolveDiffLanguages } from "../language";
 import type { DiffRow as DiffRowModel, HunkExpansionRegion } from "../rows";
 import {
   darkDiffTheme,
@@ -168,8 +168,14 @@ export function DiffView({
   );
   const shikiTheme = syntaxTheme ?? DEFAULT_SYNTAX_THEME[resolvedScheme];
 
-  const lang = languageOverride ?? (file != null ? getFiletypeFromFileName(file.name) : "text");
-  const plain = file == null || isPlainLanguage(lang) || shikiTheme === "none";
+  const languages = useMemo(
+    () => resolveDiffLanguages(file ?? { name: "" }, languageOverride),
+    [file, languageOverride],
+  );
+  const plain =
+    file == null ||
+    shikiTheme === "none" ||
+    (isPlainLanguage(languages.deletions) && isPlainLanguage(languages.additions));
 
   const shouldVirtualize = virtualize !== false && rowCount > virtualizeThreshold;
   const [window, setWindow] = useState<ViewportWindow>(() => ({
@@ -177,15 +183,21 @@ export function DiffView({
     end: Math.min(initialNumToRender, rowCount),
   }));
 
+  // Tokenize each side from line 0 through the window end. Tokenizing a window
+  // in isolation starts mid-construct (a template literal or block comment that
+  // opened above), so Shiki loses multi-line grammar state and colors the rest
+  // of the window wrongly. Prefixing with the file start keeps grammar state
+  // intact while still leaving the unseen tail untokenized.
   const tokenizeRows = useMemo(() => {
     if (!shouldVirtualize) {
       return rows;
     }
-    return rows.slice(window.start, window.end);
-  }, [shouldVirtualize, rows, window.start, window.end]);
+    return rows.slice(0, window.end);
+  }, [shouldVirtualize, rows, window.end]);
 
   const segments = useSideSegments(plain ? undefined : file, tokenizeRows, {
-    lang,
+    deletionsLang: languages.deletions,
+    additionsLang: languages.additions,
     theme: shikiTheme,
     lineDiffType,
     maxLineDiffLength,

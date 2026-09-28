@@ -118,3 +118,41 @@ describe("tokenizeSideLines", () => {
     manager.dispose();
   });
 });
+
+describe("tokenizeSideLines grammar state", () => {
+  const LINES = [
+    "const a = 1;\n",
+    "const s = `tmpl\n",
+    "middle\n",
+    "end`;\n",
+    "const b = 2;\n",
+    "const c = 3;\n",
+  ];
+
+  test("a window tokenized from line 0 matches whole-side tokens", async () => {
+    const manager = createHighlighterManager({
+      langs: [typescript],
+      themes: [githubDark],
+      createEngine: () => createJavaScriptRegexEngine(),
+      isEngineAvailable: () => true,
+    });
+    await manager.initialize();
+    const tokenize = (code: string, lang: string, theme: string) =>
+      manager.tokenizeLine(code, lang, theme);
+    const config = { lang: "typescript", theme: "github-dark" };
+
+    const whole = tokenizeSideLines(LINES, [0, 1, 2, 3, 4, 5], tokenize, config, undefined);
+    // The row window is lines 2..4, so callers pass rows from the file start:
+    // the prefix carries the template literal's state into the window.
+    const prefix = tokenizeSideLines(LINES, [0, 1, 2, 3, 4], tokenize, config, undefined);
+    expect(prefix[4].segments).toEqual(whole[4].segments);
+    expect(prefix[4].segments.map((s) => s.text).join("")).toBe("const b = 2;");
+
+    // A slice that starts mid-template-literal loses the state and mis-colors
+    // the rest of the window — the failure the prefix avoids.
+    const isolated = tokenizeSideLines(LINES, [2, 3, 4], tokenize, config, undefined);
+    expect(isolated[2].segments).not.toEqual(whole[4].segments);
+
+    manager.dispose();
+  });
+});

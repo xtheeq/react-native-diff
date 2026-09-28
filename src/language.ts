@@ -162,3 +162,40 @@ export function getFiletypeFromFileName(fileName: string): string {
 export function isPlainLanguage(language: string): boolean {
   return language === "text";
 }
+
+/** The model fields language resolution reads. */
+export interface DiffLanguageSource {
+  /** New-file name/path. */
+  name: string;
+  /** Previous name/path, when the file was renamed or moved. */
+  prevName?: string;
+  /** Explicit language set on the model (`parseDiffFromFile`). */
+  lang?: string;
+}
+
+/** One Shiki language id per diff side. */
+export interface DiffLanguages {
+  /** Language for the deletion (old) side. */
+  deletions: string;
+  /** Language for the addition (new) side. */
+  additions: string;
+}
+
+/**
+ * Resolves the highlighting language per side.
+ *
+ * An explicit language — the view's `languageOverride` or the model's `lang` —
+ * applies to both sides. Otherwise each side resolves from its own filename, so
+ * a rename across extensions (`foo.js` → `bar.ts`) highlights the old side with
+ * the old grammar. Mirrors the reference's `getDiffLanguages`.
+ */
+export function resolveDiffLanguages(source: DiffLanguageSource, override?: string): DiffLanguages {
+  const explicit = override ?? source.lang;
+  if (explicit != null && explicit !== "") {
+    return { deletions: explicit, additions: explicit };
+  }
+  return {
+    deletions: getFiletypeFromFileName(source.prevName ?? source.name),
+    additions: getFiletypeFromFileName(source.name),
+  };
+}

@@ -8,7 +8,10 @@ import { collectSideIndexes, computeDecorationMaps, type SideRenderOptions } fro
 import { tokenizeSideLines, type SideRenderConfig } from "./tokenize-pipeline";
 
 export interface UseSideSegmentsConfig extends SideRenderOptions {
-  lang: string;
+  /** Shiki language id for the deletion (old) side. */
+  deletionsLang: string;
+  /** Shiki language id for the addition (new) side. */
+  additionsLang: string;
   theme: string;
   tokenizeMaxLineLength?: number;
   tokenizeMaxLength?: number;
@@ -22,9 +25,11 @@ export interface SideSegments {
 const EMPTY = new Map<number, TokenSegment[]>();
 
 /**
- * Batches tokenization per side for the visible rows. When no highlighter is
- * available (or tokenization throws), rows degrade to plain text — availability
- * over perfection (guide §3/#5).
+ * Batches tokenization per side over the rows it is given. Callers pass the rows
+ * from the file start through the visible window: tokenizing a slice that begins
+ * mid-construct (template literal, block comment) would break Shiki's multi-line
+ * grammar state. When no highlighter is available (or tokenization throws), rows
+ * degrade to plain text — availability over perfection (guide §3/#5).
  */
 export function useSideSegments(
   file: DiffFile | undefined,
@@ -32,10 +37,10 @@ export function useSideSegments(
   config: UseSideSegmentsConfig,
 ): SideSegments {
   const highlighter = useOptionalHighlighter();
+  const { deletionsLang, additionsLang } = config;
 
-  const renderConfig = useMemo<SideRenderConfig>(
+  const renderConfig = useMemo<Omit<SideRenderConfig, "lang">>(
     () => ({
-      lang: config.lang,
       theme: config.theme,
       lineDiffType: config.lineDiffType,
       maxLineDiffLength: config.maxLineDiffLength,
@@ -43,7 +48,6 @@ export function useSideSegments(
       tokenizeMaxLength: config.tokenizeMaxLength,
     }),
     [
-      config.lang,
       config.theme,
       config.lineDiffType,
       config.maxLineDiffLength,
@@ -81,7 +85,7 @@ export function useSideSegments(
       file.deletionLines,
       indexes.deletions,
       tokenize,
-      renderConfig,
+      { ...renderConfig, lang: deletionsLang },
       "removed",
       (index) => decorations.deletions.get(index),
     );
@@ -89,7 +93,7 @@ export function useSideSegments(
       map.set(line.sourceIndex, line.segments);
     }
     return map;
-  }, [highlighter, file, indexes.deletions, renderConfig, decorations.deletions]);
+  }, [highlighter, file, indexes.deletions, renderConfig, deletionsLang, decorations.deletions]);
 
   const additions = useMemo(() => {
     if (file == null || highlighter == null) {
@@ -107,7 +111,7 @@ export function useSideSegments(
       file.additionLines,
       indexes.additions,
       tokenize,
-      renderConfig,
+      { ...renderConfig, lang: additionsLang },
       "added",
       (index) => decorations.additions.get(index),
     );
@@ -115,7 +119,7 @@ export function useSideSegments(
       map.set(line.sourceIndex, line.segments);
     }
     return map;
-  }, [highlighter, file, indexes.additions, renderConfig, decorations.additions]);
+  }, [highlighter, file, indexes.additions, renderConfig, additionsLang, decorations.additions]);
 
   return { deletions, additions };
 }
