@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { DiffLineRow, LineCell } from "../rows";
 import type { TokenSegment } from "../segments";
 import type { DiffTheme } from "../themes";
-import { isCellSelected, type LineSelection } from "../selection";
+import { isCellSelected, isRowSelected, type LineSelection } from "../selection";
 import type { SelectionMode } from "./useLineSelection";
 import {
   cellSign,
@@ -100,7 +100,7 @@ export function DiffRow({
 }: DiffRowProps) {
   const background = rowBackgroundColor(row.lineType, theme);
   const activeSelection = selection ?? null;
-  const selected = isSelectionOnRow(row, activeSelection);
+  const selected = isRowSelected(row, activeSelection);
 
   const commonProps = {
     numberOfLines: wrapLines ? undefined : 1,
@@ -257,19 +257,6 @@ export function DiffRow({
       {annotations != null ? <View style={styles.annotations}>{annotations}</View> : null}
     </View>
   );
-}
-
-function isSelectionOnRow(row: DiffLineRow, selection: LineSelection | null): boolean {
-  if (selection == null) {
-    return false;
-  }
-  if (row.deletion != null && isCellSelected(row.deletion, selection)) {
-    return true;
-  }
-  if (row.addition != null && isCellSelected(row.addition, selection)) {
-    return true;
-  }
-  return false;
 }
 
 const styles = StyleSheet.create({
