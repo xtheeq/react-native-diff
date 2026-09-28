@@ -99,11 +99,8 @@ export {
 export type { AnnotationIndex, AnnotationSide, DiffLineAnnotation } from "./annotations";
 export {
   annotationBlockHeight,
-  computeRowLayout,
   DEFAULT_ROW_METRICS,
   fixedRowSize,
   rowHeightFor,
 } from "./render/layout";
-export type { RowLayout, RowMetrics } from "./render/layout";
-export { computeViewportWindow, viewportWindowFromIndexes } from "./render/window";
-export type { ViewportWindow } from "./render/window";
+export type { RowMetrics } from "./render/layout";

@@ -39,40 +39,6 @@ export function rowHeightFor(row: DiffRow, metrics: RowMetrics): number {
   return base + noEof;
 }
 
-/**
- * Per-row pixel heights + prefix sums, used by the FlatList path for
- * `getItemLayout` until the list swap lands.
- */
-export interface RowLayout {
-  /** Pixel height per DiffRow index. */
-  heights: number[];
-  /** `prefix[i]` = sum of heights[0..i); `total = prefix[rows.length]`. */
-  prefix: number[];
-  total: number;
-}
-
-/**
- * Computes the per-row heights + prefix sums for a row array.
- *
- * @param extraHeight Optional per-row extra (e.g. annotation blocks).
- */
-export function computeRowLayout(
-  rows: readonly DiffRow[],
-  metrics: RowMetrics = DEFAULT_ROW_METRICS,
-  extraHeight?: (row: DiffRow, index: number) => number,
-): RowLayout {
-  const heights = rows.map((row, index) => {
-    const extras = extraHeight?.(row, index) ?? 0;
-    return rowHeightFor(row, metrics) + extras;
-  });
-  const prefix = Array.from({ length: rows.length + 1 }, () => 0);
-  prefix[0] = 0;
-  for (let index = 0; index < rows.length; index++) {
-    prefix[index + 1] = prefix[index] + heights[index];
-  }
-  return { heights, prefix, total: prefix[rows.length] };
-}
-
 /** Total height of `count` stacked annotation blocks under one row. */
 export function annotationBlockHeight(count: number, metrics: RowMetrics): number {
   return count > 0 ? count * metrics.annotationHeight : 0;

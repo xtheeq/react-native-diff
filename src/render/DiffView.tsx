@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import { ScrollView, useColorScheme, View } from "react-native";
+import { useColorScheme, View, type StyleProp, type ViewStyle } from "react-native";
+import type { LegendListRef } from "@legendapp/list/react-native";
 
 import {
   fileLevelAnnotations,
@@ -20,9 +21,15 @@ import { useSideSegments } from "./useSideSegments";
 import { useLineSelection } from "./useLineSelection";
 import { DiffRow } from "./DiffRow";
 import { DiffSeparatorRow } from "./DiffSeparatorRow";
-import { DiffFlatList } from "./DiffFlatList";
-import { computeRowLayout, DEFAULT_ROW_METRICS, type RowMetrics } from "./layout";
-import type { ViewportWindow } from "./window";
+import { DiffLegendList } from "./DiffLegendList";
+import { DEFAULT_ROW_METRICS, type RowMetrics } from "./layout";
+import {
+  advanceListWindow,
+  DEFAULT_INITIAL_WINDOW_ROWS,
+  DEFAULT_TOKEN_WINDOW_STEP,
+  type DiffListConfig,
+  type ListWindow,
+} from "./legend-list";
 import { plainTextSegments } from "./tokenize-pipeline";
 import { isLineRow } from "./logic";
 
@@ -69,13 +76,6 @@ export interface DiffViewProps {
   /** Line annotations rendered beneath their rows (GUIDE §13). */
   annotations?: DiffLineAnnotation[];
   onChangePress?: (row: DiffRowModel) => void;
-  /**
-   * FlatList virtualization: `false` forces ScrollView; `'auto'` (default)
-   * virtualizes when `rows.length > virtualizeThreshold`.
-   */
-  virtualize?: boolean | "auto";
-  /** Row count above which `'auto'` virtualizes (default 500). */
-  virtualizeThreshold?: number;
   /** Line row height; defaults to the theme's `codeLineHeight` (20). */
   rowHeight?: number;
   /** Separator row height; defaults to 28. */
@@ -84,11 +84,25 @@ export interface DiffViewProps {
   annotationHeight?: number;
   /** Extra pixels for the no-EOF marker; defaults to 16. */
   noEofHeight?: number;
-  /** Tokenization window margin in rows (default 40). */
-  windowMargin?: number;
-  initialNumToRender?: number;
-  windowSize?: number;
-  maxToRenderPerBatch?: number;
+  /** Pixels rendered beyond the viewport before content is needed; defaults to 250. */
+  drawDistance?: number;
+  /** Size assumed for a row before it is measured; defaults to the line height. */
+  estimatedItemSize?: number;
+  /** Reuse row components across indexes; defaults to true. */
+  recycleItems?: boolean;
+  /**
+   * Anchor visible rows while the diff re-lays out (hunk expansion, resizes).
+   * Defaults to `{ data: true }`; pass `false` to let content shift.
+   */
+  maintainVisibleContentPosition?: DiffListConfig["maintainVisibleContentPosition"];
+  /** Rows tokenized before the list reports its viewport; defaults to 50. */
+  initialWindowRows?: number;
+  /** Rows the viewport must move before extending the tokenization prefix. */
+  tokenWindowStep?: number;
+  /** Style for the list container; defaults to `{ flex: 1 }`. */
+  listStyle?: StyleProp<ViewStyle>;
+  /** Ref to the underlying list, for `scrollToIndex` and friends. */
+  listRef?: React.Ref<LegendListRef>;
   renderHunkHeader?: (
     row: Extract<DiffRowModel, { kind: "separator" }>,
     fallback: ReactNode,
@@ -102,10 +116,13 @@ const DEFAULT_SYNTAX_THEME = { light: "github-light", dark: "github-dark" } as c
 const EMPTY_ANNOTATIONS: DiffLineAnnotation[] = [];
 
 /**
- * Orchestrates a diff's render list (GUIDE §11.1, §13, §14). Resolves the
- * theme + scheme, memoizes rows (with expansion state), tokenizes per side
- * (windowed when virtualized), and renders via ScrollView (small) or FlatList
- * (large, `getItemLayout` from per-row prefix sums).
+ * Orchestrates a diff's render list (GUIDE §11.1, §13, §14).
+ *
+ * Resolves the theme + scheme, memoizes rows (with expansion state), tokenizes
+ * each side as a prefix, and renders through Legend List — which measures rows,
+ * so no layout math lives here. Everything the rows render with travels through
+ * `extraData`, because the list reuses row containers and our row objects are
+ * stable across renders.
  */
 export function DiffView({
   diff,
@@ -128,16 +145,18 @@ export function DiffView({
   onSelectionChange,
   annotations,
   onChangePress,
-  virtualize = "auto",
-  virtualizeThreshold = 500,
   rowHeight,
   hunkHeight,
   annotationHeight,
   noEofHeight,
-  windowMargin = 40,
-  initialNumToRender = 24,
-  windowSize = 5,
-  maxToRenderPerBatch = 32,
+  drawDistance,
+  estimatedItemSize,
+  recycleItems,
+  maintainVisibleContentPosition,
+  initialWindowRows = DEFAULT_INITIAL_WINDOW_ROWS,
+  tokenWindowStep = DEFAULT_TOKEN_WINDOW_STEP,
+  listStyle,
+  listRef,
   renderHunkHeader,
   renderFileHeader,
 }: DiffViewProps) {
@@ -179,23 +198,25 @@ export function DiffView({
     shikiTheme === "none" ||
     (isPlainLanguage(languages.deletions) && isPlainLanguage(languages.additions));
 
-  const shouldVirtualize = virtualize !== false && rowCount > virtualizeThreshold;
-  const [window, setWindow] = useState<ViewportWindow>(() => ({
+  // The list reports its viewport; we keep the tokenization prefix.
+  const [window, setWindow] = useState<ListWindow>(() => ({
     start: 0,
-    end: Math.min(initialNumToRender, rowCount),
+    end: Math.min(initialWindowRows, rowCount),
   }));
+  const handleWindowChange = useCallback(
+    (next: ListWindow) => setWindow((current) => advanceListWindow(current, next, tokenWindowStep)),
+    [tokenWindowStep],
+  );
 
   // Tokenize each side from line 0 through the window end. Tokenizing a window
   // in isolation starts mid-construct (a template literal or block comment that
   // opened above), so Shiki loses multi-line grammar state and colors the rest
   // of the window wrongly. Prefixing with the file start keeps grammar state
   // intact while still leaving the unseen tail untokenized.
-  const tokenizeRows = useMemo(() => {
-    if (!shouldVirtualize) {
-      return rows;
-    }
-    return rows.slice(0, window.end);
-  }, [shouldVirtualize, rows, window.end]);
+  const tokenizeRows = useMemo(
+    () => (window.end >= rowCount ? rows : rows.slice(0, window.end)),
+    [rows, rowCount, window.end],
+  );
 
   const segments = useSideSegments(plain ? undefined : file, tokenizeRows, {
     deletionsLang: languages.deletions,
@@ -210,8 +231,13 @@ export function DiffView({
   const fileAnns = annotations ?? EMPTY_ANNOTATIONS;
   // Row lookup is O(1); the index is built once per annotation-set identity.
   const annotationIndex = useMemo(() => indexAnnotations(fileAnns), [fileAnns]);
+  const annotationCountFor = useCallback(
+    (row: DiffRowModel) => (row.kind === "line" ? annotationIndex.forRow(row).length : 0),
+    [annotationIndex],
+  );
+
   // Line height comes from the theme unless the caller overrides the metric, so
-  // the reserved item height and the rendered text height stay in step.
+  // the size we hand the list and the rendered text height stay in step.
   const metrics = useMemo<RowMetrics>(
     () => ({
       rowHeight: rowHeight ?? chromeTheme.typography.codeLineHeight,
@@ -221,12 +247,51 @@ export function DiffView({
     }),
     [rowHeight, hunkHeight, annotationHeight, noEofHeight, chromeTheme],
   );
-  const layout = useMemo(
-    () =>
-      computeRowLayout(rows, metrics, (row) =>
-        row.kind === "line" ? annotationIndex.forRow(row).length * metrics.annotationHeight : 0,
-      ),
-    [rows, metrics, annotationIndex],
+
+  const listConfig = useMemo<DiffListConfig>(
+    () => ({
+      metrics,
+      annotationCount: annotationCountFor,
+      estimatedItemSize,
+      drawDistance,
+      recycleItems,
+      maintainVisibleContentPosition,
+      initialWindowRows,
+    }),
+    [
+      metrics,
+      annotationCountFor,
+      estimatedItemSize,
+      drawDistance,
+      recycleItems,
+      maintainVisibleContentPosition,
+      initialWindowRows,
+    ],
+  );
+
+  // The list reuses row containers and our row objects are stable across
+  // renders, so everything a row renders with has to be a memoized token here.
+  const listExtraData = useMemo(
+    () => ({
+      segments,
+      selection: lineSelection.selection,
+      theme: chromeTheme,
+      annotations: annotationIndex,
+      diffStyle,
+      showLineNumbers,
+      wrapLines,
+      selectable: selectable === true,
+    }),
+    [
+      segments,
+      lineSelection.selection,
+      chromeTheme,
+      annotationIndex,
+      diffStyle,
+      showLineNumbers,
+      wrapLines,
+      selectable,
+    ],
   );
 
   const handleExpand = (
@@ -263,7 +328,7 @@ export function DiffView({
   );
 
   const renderRow = useCallback(
-    (row: DiffRowModel, key: React.Key): ReactNode => {
+    (row: DiffRowModel): ReactNode => {
       if (isLineRow(row)) {
         const rowAnnotations = file != null ? annotationIndex.forRow(row) : [];
         const annotationNode =
@@ -284,7 +349,6 @@ export function DiffView({
 
         return (
           <DiffRow
-            key={key}
             row={row}
             diffStyle={diffStyle}
             theme={chromeTheme}
@@ -315,11 +379,7 @@ export function DiffView({
             onExpand={handleExpand}
           />
         );
-        return (
-          <View key={key}>
-            {renderHunkHeader != null ? renderHunkHeader(row, fallback) : fallback}
-          </View>
-        );
+        return renderHunkHeader != null ? renderHunkHeader(row, fallback) : fallback;
       }
       return null;
     },
@@ -333,7 +393,7 @@ export function DiffView({
       showLineNumbers,
       wrapLines,
       isSelectable,
-      lineSelection.selection,
+      lineSelection,
       onChangePress,
       renderHunkHeader,
     ],
@@ -357,30 +417,16 @@ export function DiffView({
     </>
   );
 
-  if (shouldVirtualize) {
-    return (
-      <DiffFlatList
-        rows={rows}
-        layout={layout}
-        renderRow={(row, index) => renderRow(row, index)}
-        windowMargin={windowMargin}
-        onWindowChange={setWindow}
-        initialNumToRender={initialNumToRender}
-        windowSize={windowSize}
-        maxToRenderPerBatch={maxToRenderPerBatch}
-        ListHeaderComponent={header}
-      />
-    );
-  }
-
   return (
-    <ScrollView horizontal={false} style={styles.scroll}>
-      {header}
-      {rows.map((row, index) => renderRow(row, index))}
-    </ScrollView>
+    <DiffLegendList
+      ref={listRef}
+      rows={rows}
+      renderRow={renderRow}
+      onWindowChange={handleWindowChange}
+      extraData={listExtraData}
+      config={listConfig}
+      ListHeaderComponent={header}
+      style={listStyle}
+    />
   );
 }
-
-const styles = {
-  scroll: { flex: 1 } as const,
-};

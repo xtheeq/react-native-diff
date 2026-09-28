@@ -4,7 +4,6 @@ import type { DiffLineRow, DiffSeparatorRow } from "../src/rows";
 import {
   DEFAULT_ROW_METRICS,
   annotationBlockHeight,
-  computeRowLayout,
   fixedRowSize,
   rowHeightFor,
   type RowMetrics,
@@ -58,23 +57,6 @@ describe("row metrics (pure)", () => {
     expect(annotationBlockHeight(0, DEFAULT_ROW_METRICS)).toBe(0);
     expect(annotationBlockHeight(2, DEFAULT_ROW_METRICS)).toBe(40);
     expect(annotationBlockHeight(2, { ...DEFAULT_ROW_METRICS, annotationHeight: 32 })).toBe(64);
-  });
-
-  test("computeRowLayout builds exact heights and prefix sums", () => {
-    const rows = [
-      line(),
-      separator(),
-      (() => {
-        const noEof = line();
-        noEof.deletion!.noEOFCR = true;
-        return noEof;
-      })(),
-      line(),
-    ];
-    const { heights, prefix, total } = computeRowLayout(rows);
-    expect(heights).toEqual([20, 28, 36, 20]);
-    expect(prefix).toEqual([0, 20, 48, 84, 104]);
-    expect(total).toBe(104);
   });
 
   test("fixedRowSize reports an exact size for rows without annotations", () => {

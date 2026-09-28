@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vite-plus/test";
 import type { DiffLineRow, DiffRow, DiffSeparatorRow } from "../src/rows";
 import { DEFAULT_ROW_METRICS } from "../src/render/layout";
 import {
+  advanceListWindow,
   buildDiffListProps,
   DEFAULT_DRAW_DISTANCE,
   DEFAULT_INITIAL_WINDOW_ROWS,
@@ -153,5 +154,22 @@ describe("buildDiffListProps", () => {
 
   test("exposes the initial window so the first frame is pre-tokenized", () => {
     expect(DEFAULT_INITIAL_WINDOW_ROWS).toBeGreaterThan(0);
+  });
+});
+
+describe("advanceListWindow", () => {
+  test("extends the prefix once the list moves past the step", () => {
+    const current = { start: 0, end: 50 };
+    expect(advanceListWindow(current, { start: 40, end: 80 }, 25)).toEqual({ start: 40, end: 80 });
+  });
+
+  test("holds the prefix for small movements (no re-tokenize per tick)", () => {
+    const current = { start: 0, end: 50 };
+    expect(advanceListWindow(current, { start: 20, end: 70 }, 25)).toBe(current);
+  });
+
+  test("never shrinks, so scrolling back is already paid for", () => {
+    const current = { start: 0, end: 200 };
+    expect(advanceListWindow(current, { start: 0, end: 40 }, 25)).toBe(current);
   });
 });

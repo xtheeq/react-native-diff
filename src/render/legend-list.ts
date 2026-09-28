@@ -93,6 +93,29 @@ export interface DiffListProps {
   ListHeaderComponent: ReactElement | null | undefined;
 }
 
+/** Rows the list must move past before the tokenization prefix is extended. */
+export const DEFAULT_TOKEN_WINDOW_STEP = 25;
+
+/**
+ * Decides when to extend the tokenization prefix.
+ *
+ * Tokenizing re-runs Shiki from the file start on every change (a mid-file slice
+ * has no grammar state), so following the viewport row by row would re-tokenize
+ * on every scroll tick. The prefix therefore only grows once the list has moved
+ * `step` rows past it, and never shrinks: those rows are already tokenized, and
+ * dropping them would only pay for them again on the way back.
+ */
+export function advanceListWindow(
+  current: ListWindow,
+  next: ListWindow,
+  step: number = DEFAULT_TOKEN_WINDOW_STEP,
+): ListWindow {
+  if (next.end > current.end + step) {
+    return { start: next.start, end: next.end };
+  }
+  return current;
+}
+
 /** Converts a list viewport report into the window we tokenize. */
 export function windowFromViewport(
   viewport: { start: number; endBuffered: number },

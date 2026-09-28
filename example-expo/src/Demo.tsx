@@ -38,7 +38,7 @@ export function Demo() {
   const [source, setSource] = useState<"patch" | "files" | "large">("patch");
   const [diffStyle, setDiffStyle] = useState<"unified" | "split">("unified");
   const [expandUnchanged, setExpandUnchanged] = useState(true);
-  const [virtualize, setVirtualize] = useState(true);
+  const [recycleRows, setRecycleRows] = useState(true);
   const [selection, setSelection] = useState<LineSelection | null>(null);
 
   const largeDiff = useMemo(() => {
@@ -111,7 +111,11 @@ export function Demo() {
           active={expandUnchanged}
           onPress={() => setExpandUnchanged((v) => !v)}
         />
-        <Toggle label="virtualize" active={virtualize} onPress={() => setVirtualize((v) => !v)} />
+        <Toggle
+          label="recycle rows"
+          active={recycleRows}
+          onPress={() => setRecycleRows((v) => !v)}
+        />
       </View>
 
       <Text style={styles.path}>
@@ -119,7 +123,7 @@ export function Demo() {
           ? "patch input"
           : source === "files"
             ? "src/demo/calc.ts (before/after)"
-            : "src/perf/large.ts (800 lines · virtualized)"}
+            : "src/perf/large.ts (800 lines · Legend List)"}
       </Text>
       <Text style={styles.path}>
         tap a line to select · long-press to extend
@@ -138,8 +142,9 @@ export function Demo() {
           wrapLines={false}
           showLineNumbers
           selectable
-          virtualize={virtualize ? "auto" : false}
-          virtualizeThreshold={200}
+          // Legend List measures rows and reuses containers; `recycleItems`
+          // is the one knob here that changes the row lifecycle.
+          recycleItems={recycleRows}
           onSelectionChange={setSelection}
           annotations={source === "files" ? annotations : undefined}
         />
@@ -166,5 +171,12 @@ const styles = StyleSheet.create({
   toggleTextActive: { color: "#fff" },
   path: { fontSize: 12, opacity: 0.6 },
   annotation: { fontSize: 12, fontStyle: "italic", opacity: 0.8, paddingVertical: 2 },
-  diff: { borderWidth: 1, borderColor: "rgba(128,128,128,0.35)", borderRadius: 8, overflow: "hidden" },
+  // Bounded height so the list virtualizes instead of growing with the diff.
+  diff: {
+    height: 460,
+    borderWidth: 1,
+    borderColor: "rgba(128,128,128,0.35)",
+    borderRadius: 8,
+    overflow: "hidden",
+  },
 });

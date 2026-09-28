@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { DiffLineRow, LineCell } from "../rows";
 import { extendSelection, type LineSelection } from "../selection";
@@ -73,5 +73,10 @@ export function useLineSelection({
 
   const clear = useCallback(() => commit(null), [commit]);
 
-  return { selection, selectCell, clear, pressRow };
+  // Stable identity: callers (DiffView) depend on this object to keep their row
+  // renderer memoized, and legend-list reuses row containers.
+  return useMemo(
+    () => ({ selection, selectCell, clear, pressRow }),
+    [selection, selectCell, clear, pressRow],
+  );
 }

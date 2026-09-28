@@ -31,5 +31,14 @@ export type {
   SelectionMode,
   UseLineSelectionOptions,
 } from "./render/useLineSelection";
-export { DiffFlatList } from "./render/DiffFlatList";
-export type { DiffFlatListProps } from "./render/DiffFlatList";
+export { DiffLegendList } from "./render/DiffLegendList";
+export type { DiffLegendListProps } from "./render/DiffLegendList";
+export {
+  advanceListWindow,
+  buildDiffListProps,
+  DEFAULT_DRAW_DISTANCE,
+  DEFAULT_INITIAL_WINDOW_ROWS,
+  DEFAULT_TOKEN_WINDOW_STEP,
+  windowFromViewport,
+} from "./render/legend-list";
+export type { DiffListConfig, DiffListProps, DiffRowType, ListWindow } from "./render/legend-list";

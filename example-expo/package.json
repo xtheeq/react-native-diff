@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "main": "index.ts",
   "dependencies": {
+    "@legendapp/list": "^3.4.0",
     "@shikijs/core": "^4.4.3",
     "@shikijs/engine-oniguruma": "^4.4.3",
     "@shikijs/langs": "^4.4.3",
