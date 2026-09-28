@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 
-import type { DiffLineRow, DiffRow, DiffSeparatorRow } from "../src/rows";
+import { diffRowKey, type DiffLineRow, type DiffRow, type DiffSeparatorRow } from "../src/rows";
 import { DEFAULT_ROW_METRICS } from "../src/render/layout";
 import {
   advanceListWindow,
@@ -101,9 +101,10 @@ describe("buildDiffListProps", () => {
     const props = buildDiffListProps(input());
     expect(props.data).toBe(ROWS);
     expect(props.extraData).toEqual({ token: "segments" });
-    // Index keys keep a row's container across data changes: rows are derived
-    // and position-stable per model + expansion state.
-    expect(props.keyExtractor?.(ROWS[1], 1)).toBe("1");
+    // Keys identify the row's content, so a row that merely moved keeps its
+    // container (and its measured size); index keys could not.
+    expect(props.keyExtractor?.(ROWS[1], 1)).toBe(diffRowKey(ROWS[1]));
+    expect(props.keyExtractor?.(ROWS[1], 99)).toBe(diffRowKey(ROWS[1]));
     expect(props.getItemType?.(separator(), 0)).toBe("separator");
     expect(props.getItemType?.(line(), 1)).toBe("line");
   });
@@ -142,6 +143,24 @@ describe("buildDiffListProps", () => {
     expect(props.drawDistance).toBe(DEFAULT_DRAW_DISTANCE);
     expect(props.recycleItems).toBe(true);
     expect(props.maintainVisibleContentPosition).toEqual({ data: true });
+  });
+
+  test("scopes row keys to the dataset so sizes cannot cross files", () => {
+    const shared = input({
+      config: { metrics: DEFAULT_ROW_METRICS, annotationCount: () => 0, wrapLines: false },
+    });
+    const scoped = input({
+      config: {
+        metrics: DEFAULT_ROW_METRICS,
+        annotationCount: () => 0,
+        wrapLines: false,
+        datasetKey: "src/a.ts",
+      },
+    });
+    expect(buildDiffListProps(shared).keyExtractor?.(ROWS[1], 1)).toBe(diffRowKey(ROWS[1]));
+    expect(buildDiffListProps(scoped).keyExtractor?.(ROWS[1], 1)).toBe(
+      `src/a.ts|${diffRowKey(ROWS[1])}`,
+    );
   });
 
   test("passes the dataset identity through for cache resets", () => {

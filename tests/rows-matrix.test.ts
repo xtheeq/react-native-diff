@@ -4,6 +4,7 @@ import { parseDiffFromFile } from "../src/from-content";
 import { parsePatchFiles } from "../src/parse-patch";
 import {
   computeDiffRows,
+  diffRowKey,
   type DiffLineRow,
   type DiffRow,
   type HunkExpansionRegion,
@@ -242,4 +243,49 @@ describe("row walker invariants across the fixture matrix", () => {
       }
     });
   }
+});
+
+describe("diffRowKey", () => {
+  for (const [name, file] of Object.entries(FILES)) {
+    test(`${name} keys every rendered row uniquely`, () => {
+      for (const diffStyle of ["unified", "split"] as const) {
+        for (const expandUnchanged of [true, false]) {
+          for (const [regionsName, expandedRegions] of Object.entries(EXPANSIONS)) {
+            const rows = computeDiffRows(file, {
+              diffStyle,
+              expandUnchanged,
+              collapsedContextThreshold: 0,
+              expandedRegions,
+            });
+            const keys = rows.map(diffRowKey);
+            const where = `${name}/${diffStyle}/expand=${expandUnchanged}/regions=${regionsName}`;
+            expect(new Set(keys).size, where).toBe(keys.length);
+          }
+        }
+      }
+    });
+  }
+
+  test("a row keeps its key when expansion moves it", () => {
+    const file = FILES.spaced;
+    const collapsed = computeDiffRows(file, {
+      diffStyle: "unified",
+      expandUnchanged: false,
+      collapsedContextThreshold: 0,
+    });
+    const expanded = computeDiffRows(file, {
+      diffStyle: "unified",
+      expandUnchanged: false,
+      collapsedContextThreshold: 0,
+      expandedRegions: new Map([[1, { fromStart: 1, fromEnd: 1 }]]),
+    });
+    // The changed lines keep their identity; only the row positions move.
+    const changedKeys = collapsed
+      .map(diffRowKey)
+      .filter((key) => key.startsWith("d") || key.startsWith("a"));
+    expect(changedKeys.length).toBeGreaterThan(0);
+    for (const key of changedKeys) {
+      expect(expanded.map(diffRowKey)).toContain(key);
+    }
+  });
 });

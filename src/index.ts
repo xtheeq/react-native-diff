@@ -40,7 +40,7 @@ export type {
   LineDiffDecoration,
   LineDiffType,
 } from "./word-diff";
-export { computeDiffRows } from "./rows";
+export { computeDiffRows, diffRowKey } from "./rows";
 export type {
   ComputeDiffRowsOptions,
   DiffExpansionRow,

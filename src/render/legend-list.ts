@@ -25,7 +25,7 @@ import type {
   OnViewableItemsChanged,
 } from "@legendapp/list/react-native";
 
-import type { DiffRow } from "../rows";
+import { diffRowKey, type DiffRow } from "../rows";
 import { fixedRowSize, type RowMetrics } from "./layout";
 
 /** Row kinds the list pools separately when recycling items. */
@@ -69,9 +69,10 @@ export interface DiffListConfig {
   maintainVisibleContentPosition?: LegendListProps<DiffRow>["maintainVisibleContentPosition"];
   /**
    * Identity of the *dataset* behind the rows. Set it when the rows start
-   * describing a different file so the list drops its measurement caches; leave
-   * it alone while the same file updates (streaming patches, expansion) so
-   * `maintainVisibleContentPosition` can hold the reader's place.
+   * describing a different file: it both resets the list's caches and scopes the
+   * row keys, so the previous file's measured heights cannot be reused for a row
+   * that happens to share an index. Leave it alone while the same file updates
+   * (streaming patches, expansion) so scroll position can be preserved.
    */
   datasetKey?: LegendListProps<DiffRow>["dataKey"];
 }
@@ -201,7 +202,8 @@ export function buildDiffListProps({
 
   return {
     data: rows,
-    keyExtractor: (_row, index) => String(index),
+    keyExtractor: (row) =>
+      datasetKey == null ? diffRowKey(row) : `${datasetKey}|${diffRowKey(row)}`,
     renderItem: ({ item, index }: LegendListRenderItemProps<DiffRow>) => renderRow(item, index),
     getItemType: (row) => row.kind,
     getFixedItemSize: (row) =>

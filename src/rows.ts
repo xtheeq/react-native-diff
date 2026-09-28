@@ -114,6 +114,40 @@ export interface ComputeDiffRowsOptions {
   rowCount?: number;
 }
 
+/**
+ * Stable identity for a rendered row.
+ *
+ * Derived from what the row *shows* — the file lines in its cells, or the hunk
+ * and side of a collapsed seam — rather than its position. A virtualized list
+ * needs this to tell a row that moved (expansion inserted rows above it) from a
+ * row that was replaced: position keys cannot, because index `i` is a different
+ * row after any change, which defeats both scroll anchoring and the reuse of a
+ * row's measured size.
+ *
+ * Unique within a rendered row array: each side's line index appears in exactly
+ * one row per style, and a hunk contributes at most one seam per direction.
+ */
+export function diffRowKey(row: DiffRow): string {
+  if (row.kind === "separator") {
+    return row.collapsedUp > 0 ? `s${row.hunkIndex}:up` : `s${row.hunkIndex}:down`;
+  }
+  if (row.kind === "line") {
+    const { deletion, addition } = row;
+    if (deletion != null && addition != null) {
+      return `d${deletion.lineIndex}+a${addition.lineIndex}`;
+    }
+    if (deletion != null) {
+      return `d${deletion.lineIndex}`;
+    }
+    if (addition != null) {
+      return `a${addition.lineIndex}`;
+    }
+    // Only reachable for a cell-less line row; keep it stable by hunk.
+    return `l${row.hunkIndex}`;
+  }
+  return "expansion";
+}
+
 // ---------------------------------------------------------------------------
 // Row building
 // ---------------------------------------------------------------------------
