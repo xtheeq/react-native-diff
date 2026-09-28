@@ -95,6 +95,19 @@ export function lineAccessibilityLabel(row: DiffLineRow, text: string): string {
   return `line ${number}: ${row.lineType} ${text}`;
 }
 
+/**
+ * Expands tabs to spaces for rendering. React Native's `<Text>` has no
+ * `tab-size`, so tabs would otherwise collapse to a single character and break
+ * code alignment; word marks and token colors are unaffected because expansion
+ * happens per segment after they are applied.
+ */
+export function expandTabs(text: string, tabSize: number): string {
+  if (tabSize <= 0 || !text.includes("\t")) {
+    return text;
+  }
+  return text.replace(/\t/g, " ".repeat(tabSize));
+}
+
 /** Joins segments into their visible text (trailing newline trimmed). */
 export function segmentsText(segments: readonly TokenSegment[]): string {
   let text = "";

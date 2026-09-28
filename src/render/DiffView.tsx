@@ -21,7 +21,7 @@ import { useLineSelection } from "./useLineSelection";
 import { DiffRow } from "./DiffRow";
 import { DiffSeparatorRow } from "./DiffSeparatorRow";
 import { DiffFlatList } from "./DiffFlatList";
-import { computeRowLayout, type RowMetrics } from "./layout";
+import { computeRowLayout, DEFAULT_ROW_METRICS, type RowMetrics } from "./layout";
 import type { ViewportWindow } from "./window";
 import { plainTextSegments } from "./tokenize-pipeline";
 import { isLineRow } from "./logic";
@@ -76,13 +76,13 @@ export interface DiffViewProps {
   virtualize?: boolean | "auto";
   /** Row count above which `'auto'` virtualizes (default 500). */
   virtualizeThreshold?: number;
-  /** Fixed pixel height of a line row (default 20, reference metrics). */
+  /** Line row height; defaults to the theme's `codeLineHeight` (20). */
   rowHeight?: number;
-  /** Pixel height of a separator row (default 28). */
+  /** Separator row height; defaults to 28. */
   hunkHeight?: number;
-  /** Estimated pixel height per line annotation (default 20). */
+  /** Estimated pixel height per line annotation; defaults to 20. */
   annotationHeight?: number;
-  /** Extra pixels for the no-EOF marker (default 16). */
+  /** Extra pixels for the no-EOF marker; defaults to 16. */
   noEofHeight?: number;
   /** Tokenization window margin in rows (default 40). */
   windowMargin?: number;
@@ -130,10 +130,10 @@ export function DiffView({
   onChangePress,
   virtualize = "auto",
   virtualizeThreshold = 500,
-  rowHeight = 20,
-  hunkHeight = 28,
-  annotationHeight = 20,
-  noEofHeight = 16,
+  rowHeight,
+  hunkHeight,
+  annotationHeight,
+  noEofHeight,
   windowMargin = 40,
   initialNumToRender = 24,
   windowSize = 5,
@@ -210,9 +210,16 @@ export function DiffView({
   const fileAnns = annotations ?? EMPTY_ANNOTATIONS;
   // Row lookup is O(1); the index is built once per annotation-set identity.
   const annotationIndex = useMemo(() => indexAnnotations(fileAnns), [fileAnns]);
+  // Line height comes from the theme unless the caller overrides the metric, so
+  // the reserved item height and the rendered text height stay in step.
   const metrics = useMemo<RowMetrics>(
-    () => ({ rowHeight, hunkHeight, annotationHeight, noEofHeight }),
-    [rowHeight, hunkHeight, annotationHeight, noEofHeight],
+    () => ({
+      rowHeight: rowHeight ?? chromeTheme.typography.codeLineHeight,
+      hunkHeight: hunkHeight ?? DEFAULT_ROW_METRICS.hunkHeight,
+      annotationHeight: annotationHeight ?? DEFAULT_ROW_METRICS.annotationHeight,
+      noEofHeight: noEofHeight ?? DEFAULT_ROW_METRICS.noEofHeight,
+    }),
+    [rowHeight, hunkHeight, annotationHeight, noEofHeight, chromeTheme],
   );
   const layout = useMemo(
     () =>
@@ -281,6 +288,7 @@ export function DiffView({
             row={row}
             diffStyle={diffStyle}
             theme={chromeTheme}
+            metrics={metrics}
             segments={rowSegments(
               row.deletion != null ? "deletions" : "additions",
               row.deletion?.lineIndex ?? row.addition?.lineIndex,
@@ -299,7 +307,14 @@ export function DiffView({
         );
       }
       if (row.kind === "separator") {
-        const fallback = <DiffSeparatorRow row={row} theme={chromeTheme} onExpand={handleExpand} />;
+        const fallback = (
+          <DiffSeparatorRow
+            row={row}
+            theme={chromeTheme}
+            metrics={metrics}
+            onExpand={handleExpand}
+          />
+        );
         return (
           <View key={key}>
             {renderHunkHeader != null ? renderHunkHeader(row, fallback) : fallback}
@@ -311,6 +326,7 @@ export function DiffView({
     [
       file,
       annotationIndex,
+      metrics,
       diffStyle,
       chromeTheme,
       rowSegments,

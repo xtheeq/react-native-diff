@@ -5,6 +5,7 @@ import { computeDiffRows, type DiffLineRow } from "../src/rows";
 import { lightDiffTheme } from "../src/themes";
 import {
   cellSign,
+  expandTabs,
   gutterNumbers,
   hasNoEofMarker,
   lineAccessibilityLabel,
@@ -138,5 +139,18 @@ describe("per-side rendering computation (pure)", () => {
     // Unchanged lines have no decorations.
     expect(deletions.get(0)).toBeUndefined();
     expect(additions.get(2)).toBeUndefined();
+  });
+});
+
+describe("expandTabs", () => {
+  test("expands tabs to the theme's tab stop width", () => {
+    expect(expandTabs("a\tb", 4)).toBe("a    b");
+    expect(expandTabs("a\tb", 2)).toBe("a  b");
+  });
+
+  test("leaves tab-free text and non-positive widths untouched", () => {
+    const text = "no tabs here";
+    expect(expandTabs(text, 4)).toBe(text);
+    expect(expandTabs("a\tb", 0)).toBe("a\tb");
   });
 });

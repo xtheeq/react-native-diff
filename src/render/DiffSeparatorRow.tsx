@@ -2,10 +2,13 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { DiffSeparatorRow as DiffSeparatorRowModel } from "../rows";
 import type { DiffTheme } from "../themes";
+import type { RowMetrics } from "./layout";
 
 export interface DiffSeparatorRowProps {
   row: DiffSeparatorRowModel;
   theme: DiffTheme;
+  /** Row metrics shared with the layout math (`getItemLayout`). */
+  metrics: RowMetrics;
   /** Expansion callbacks; hidden when the row is not expandable. */
   onExpand?: (row: DiffSeparatorRowModel, direction: "up" | "down") => void;
 }
@@ -14,23 +17,29 @@ export interface DiffSeparatorRowProps {
  * A collapsed-unchanged-context seam (GUIDE §11.3). Shows the following hunk's
  * header and the hidden-line counts with an expand affordance.
  */
-export function DiffSeparatorRow({ row, theme, onExpand }: DiffSeparatorRowProps) {
+export function DiffSeparatorRow({ row, theme, metrics, onExpand }: DiffSeparatorRowProps) {
   const specs = row.hunkSpecs?.trim();
   const hidden = row.collapsedUp + row.collapsedDown;
+  const { fontFamily, gutterFontSize, codeFontSize } = theme.typography;
 
   return (
     <View
-      style={[styles.container, { backgroundColor: theme.colors.hunkBg }]}
+      style={[
+        styles.container,
+        { height: metrics.hunkHeight, backgroundColor: theme.colors.hunkBg },
+      ]}
       accessibilityRole="summary"
       accessibilityLabel={
         `${hidden} unchanged line${hidden === 1 ? "" : "s"} collapsed` +
         (specs ? ` before ${specs}` : "")
       }
     >
-      <Text style={[styles.specs, { color: theme.colors.hunkFg }]}>
+      <Text
+        style={[styles.specs, { color: theme.colors.hunkFg, fontFamily, fontSize: gutterFontSize }]}
+      >
         {specs ?? (row.collapsedDown > 0 ? "…EOF…" : "…")}
       </Text>
-      <Text style={[styles.info, { color: theme.colors.hunkFg }]}>
+      <Text style={[styles.info, { color: theme.colors.hunkFg, fontSize: gutterFontSize }]}>
         {hidden > 0 ? `${hidden} unchanged line${hidden === 1 ? "" : "s"}` : "unchanged"}
       </Text>
       {row.expandable && onExpand != null ? (
@@ -40,7 +49,9 @@ export function DiffSeparatorRow({ row, theme, onExpand }: DiffSeparatorRowProps
               onPress={() => onExpand(row, "up")}
               style={[styles.button, { borderColor: theme.colors.divider }]}
             >
-              <Text style={[styles.buttonText, { color: theme.colors.hunkFg }]}>
+              <Text
+                style={[styles.buttonText, { color: theme.colors.hunkFg, fontSize: codeFontSize }]}
+              >
                 ▲ {row.collapsedUp}
               </Text>
             </Pressable>
@@ -50,7 +61,9 @@ export function DiffSeparatorRow({ row, theme, onExpand }: DiffSeparatorRowProps
               onPress={() => onExpand(row, "down")}
               style={[styles.button, { borderColor: theme.colors.divider }]}
             >
-              <Text style={[styles.buttonText, { color: theme.colors.hunkFg }]}>
+              <Text
+                style={[styles.buttonText, { color: theme.colors.hunkFg, fontSize: codeFontSize }]}
+              >
                 ▼ {row.collapsedDown}
               </Text>
             </Pressable>
@@ -67,15 +80,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     paddingHorizontal: 8,
-    height: 28,
   },
-  specs: {
-    fontSize: 11,
-    fontFamily: "monospace",
-  },
-  info: {
-    fontSize: 11,
-  },
+  specs: {},
+  info: {},
   buttons: {
     flexDirection: "row",
     gap: 8,
@@ -87,7 +94,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  buttonText: {
-    fontSize: 11,
-  },
+  buttonText: {},
 });
