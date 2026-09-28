@@ -5,17 +5,21 @@ import {
   darkDiffTheme,
   lightDiffTheme,
   mergeDiffThemes,
+  resolveScheme,
   type DeepPartial,
+  type DiffScheme,
   type DiffTheme,
 } from "../themes";
 
-export type DiffScheme = "light" | "dark" | "system";
+export type { DiffScheme };
 
 export interface DiffThemeContextValue {
   /** Resolved theme for the active scheme. */
   theme: DiffTheme;
   /** The requested scheme (`'system'` is resolved via `useColorScheme`). */
   scheme: DiffScheme;
+  /** The requested scheme resolved to a concrete `'light' | 'dark'`. */
+  resolvedScheme: "light" | "dark";
 }
 
 const DiffThemeContext = createContext<DiffThemeContextValue | null>(null);
@@ -33,15 +37,15 @@ export interface DiffThemeProviderProps {
  * over the built-in light/dark chrome themes.
  */
 export function DiffThemeProvider({ theme, scheme = "system", children }: DiffThemeProviderProps) {
-  const systemScheme = useColorScheme() ?? "light";
-  const resolvedScheme =
-    scheme === "system" ? (systemScheme === "dark" ? "dark" : "light") : scheme;
+  const systemScheme = useColorScheme() === "dark" ? "dark" : "light";
+  const resolvedScheme = resolveScheme(scheme, systemScheme);
 
   const value = useMemo<DiffThemeContextValue>(() => {
     const base = resolvedScheme === "dark" ? darkDiffTheme : lightDiffTheme;
     return {
       theme: mergeDiffThemes(base, theme),
       scheme,
+      resolvedScheme,
     };
   }, [resolvedScheme, theme, scheme]);
 
@@ -55,4 +59,12 @@ export function useDiffTheme(): DiffThemeContextValue {
     throw new Error("useDiffTheme must be used within a DiffThemeProvider");
   }
   return context;
+}
+
+/**
+ * Access to the resolved diff theme when a provider is present, `null`
+ * otherwise. Components that fall back to their own props use this.
+ */
+export function useOptionalDiffTheme(): DiffThemeContextValue | null {
+  return useContext(DiffThemeContext);
 }

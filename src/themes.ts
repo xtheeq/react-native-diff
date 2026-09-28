@@ -107,6 +107,51 @@ export const darkDiffTheme: DiffTheme = {
   },
 };
 
+/** Requested color scheme; `'system'` follows the platform preference. */
+export type DiffScheme = "light" | "dark" | "system";
+
+/** Resolves a requested scheme to a concrete `'light' | 'dark'`. */
+export function resolveScheme(
+  scheme: DiffScheme,
+  systemScheme: "light" | "dark",
+): "light" | "dark" {
+  if (scheme === "system") {
+    return systemScheme;
+  }
+  return scheme;
+}
+
+/** The subset of a theme provider's value theme resolution needs. */
+export interface ProvidedDiffTheme {
+  theme: DiffTheme;
+  resolvedScheme: "light" | "dark";
+}
+
+export interface ResolveChromeThemeOptions {
+  /** Concrete scheme to render for. */
+  resolvedScheme: "light" | "dark";
+  /** View-level overrides; when present they win over the provider's theme. */
+  theme?: DeepPartial<DiffTheme>;
+  /** Nearest `DiffThemeProvider` value, when one is mounted. */
+  provided?: ProvidedDiffTheme | null;
+}
+
+/**
+ * Resolves the chrome theme a view renders with: view-level overrides win;
+ * otherwise the provider's already-resolved theme is reused; otherwise the
+ * built-in light/dark pair.
+ */
+export function resolveChromeTheme({
+  resolvedScheme,
+  theme,
+  provided,
+}: ResolveChromeThemeOptions): DiffTheme {
+  if (theme == null && provided != null && provided.resolvedScheme === resolvedScheme) {
+    return provided.theme;
+  }
+  return mergeDiffThemes(resolvedScheme === "dark" ? darkDiffTheme : lightDiffTheme, theme);
+}
+
 type DeepPartialValue<T> = T extends object ? DeepPartial<T> : T;
 /** Recursive partial, so `{ colors: { selectionBg } }` and `{ selectionBg }`
  * both type-check as overrides. */

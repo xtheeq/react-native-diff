@@ -59,8 +59,21 @@ export {
   resolveDiffLanguages,
 } from "./language";
 export type { DiffLanguages, DiffLanguageSource } from "./language";
-export { darkDiffTheme, lightDiffTheme, mergeDiffThemes } from "./themes";
-export type { DiffTheme, DiffThemeColors, DiffThemeTypography } from "./themes";
+export {
+  darkDiffTheme,
+  lightDiffTheme,
+  mergeDiffThemes,
+  resolveChromeTheme,
+  resolveScheme,
+} from "./themes";
+export type {
+  DiffScheme,
+  DiffTheme,
+  DiffThemeColors,
+  DiffThemeTypography,
+  ProvidedDiffTheme,
+  ResolveChromeThemeOptions,
+} from "./themes";
 export {
   collapseAllRegions,
   expandRegion,

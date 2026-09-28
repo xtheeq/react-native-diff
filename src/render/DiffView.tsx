@@ -11,14 +11,9 @@ import { expandRegion, type ExpansionDirection } from "../expansion";
 import type { DiffFile } from "../model";
 import { isPlainLanguage, resolveDiffLanguages } from "../language";
 import type { DiffRow as DiffRowModel, HunkExpansionRegion } from "../rows";
-import {
-  darkDiffTheme,
-  lightDiffTheme,
-  mergeDiffThemes,
-  type DeepPartial,
-  type DiffTheme,
-} from "../themes";
+import { resolveChromeTheme, resolveScheme, type DeepPartial, type DiffTheme } from "../themes";
 import type { LineSelection } from "../selection";
+import { useOptionalDiffTheme, type DiffScheme } from "../theme";
 import type { LineDiffType } from "../word-diff";
 import { useDiffModel, useDiffRows } from "./hooks";
 import { useSideSegments } from "./useSideSegments";
@@ -31,7 +26,7 @@ import type { ViewportWindow } from "./window";
 import { plainTextSegments } from "./tokenize-pipeline";
 import { isLineRow } from "./logic";
 
-export type DiffScheme = "light" | "dark" | "system";
+export type { DiffScheme };
 
 export interface DiffViewProps {
   /** A parsed `DiffFile` or a raw patch/diff string (parsed + cached). */
@@ -48,7 +43,10 @@ export interface DiffViewProps {
   onExpandChange?: (regions: Map<number, HunkExpansionRegion>) => void;
   /** Chrome color/typography overrides over the built-in pair (GUIDE §12). */
   theme?: DeepPartial<DiffTheme>;
-  /** Scheme resolution; `'system'` follows `useColorScheme`. */
+  /**
+   * Scheme resolution; `'system'` follows `useColorScheme`. Defaults to the
+   * nearest `DiffThemeProvider`'s scheme, then `'system'`.
+   */
   scheme?: DiffScheme;
   /** Explicit language override (skips filename inference). */
   languageOverride?: string;
@@ -116,7 +114,7 @@ export function DiffView({
   expandedRegions,
   onExpandChange,
   theme,
-  scheme = "system",
+  scheme,
   languageOverride,
   syntaxTheme,
   maxLineDiffLength,
@@ -162,12 +160,13 @@ export function DiffView({
     onSelectionChange,
   });
 
-  const systemScheme = useColorScheme() ?? "light";
-  const resolvedScheme =
-    scheme === "system" ? (systemScheme === "dark" ? "dark" : "light") : scheme;
+  const providedTheme = useOptionalDiffTheme();
+  const systemScheme = useColorScheme() === "dark" ? "dark" : "light";
+  const resolvedScheme = resolveScheme(scheme ?? providedTheme?.scheme ?? "system", systemScheme);
+  // View props win; otherwise a DiffThemeProvider themes every diff beneath it.
   const chromeTheme = useMemo(
-    () => mergeDiffThemes(resolvedScheme === "dark" ? darkDiffTheme : lightDiffTheme, theme),
-    [resolvedScheme, theme],
+    () => resolveChromeTheme({ resolvedScheme, theme, provided: providedTheme }),
+    [providedTheme, resolvedScheme, theme],
   );
   const shikiTheme = syntaxTheme ?? DEFAULT_SYNTAX_THEME[resolvedScheme];
 
