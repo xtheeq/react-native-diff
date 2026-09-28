@@ -52,8 +52,6 @@ export interface DiffListConfig {
   recycleItems?: boolean;
   /** Anchor visible content while rows resize; defaults to `{ data: true }`. */
   maintainVisibleContentPosition?: LegendListProps<DiffRow>["maintainVisibleContentPosition"];
-  /** Fuel for the first render, before the list reports its viewport. */
-  initialWindowRows?: number;
 }
 
 /** Rows tokenized before the list has measured anything. */

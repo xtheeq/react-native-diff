@@ -3,7 +3,6 @@ import { describe, expect, test } from "vite-plus/test";
 import type { DiffLineRow, DiffSeparatorRow } from "../src/rows";
 import {
   DEFAULT_ROW_METRICS,
-  annotationBlockHeight,
   fixedRowSize,
   rowHeightFor,
   type RowMetrics,
@@ -53,12 +52,6 @@ describe("row metrics (pure)", () => {
     expect(rowHeightFor(noEof, metrics)).toBe(36);
   });
 
-  test("annotationBlockHeight stacks the per-annotation estimate", () => {
-    expect(annotationBlockHeight(0, DEFAULT_ROW_METRICS)).toBe(0);
-    expect(annotationBlockHeight(2, DEFAULT_ROW_METRICS)).toBe(40);
-    expect(annotationBlockHeight(2, { ...DEFAULT_ROW_METRICS, annotationHeight: 32 })).toBe(64);
-  });
-
   test("fixedRowSize reports an exact size for rows without annotations", () => {
     expect(fixedRowSize(line(), DEFAULT_ROW_METRICS)).toBe(20);
     expect(fixedRowSize(separator(), DEFAULT_ROW_METRICS)).toBe(28);
@@ -66,7 +59,7 @@ describe("row metrics (pure)", () => {
 
   test("fixedRowSize defers annotated rows to the list's measurement", () => {
     // The host's rendered annotation block has an unknown height, so the list
-    // must measure the row rather than trust the `annotationHeight` estimate.
+    // measures the row instead of trusting an estimate.
     expect(fixedRowSize(line(), DEFAULT_ROW_METRICS, 1)).toBeUndefined();
     expect(fixedRowSize(separator(), DEFAULT_ROW_METRICS, 3)).toBeUndefined();
   });

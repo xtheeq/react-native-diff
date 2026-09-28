@@ -80,8 +80,6 @@ export interface DiffViewProps {
   rowHeight?: number;
   /** Separator row height; defaults to 28. */
   hunkHeight?: number;
-  /** Estimated pixel height per line annotation; defaults to 20. */
-  annotationHeight?: number;
   /** Extra pixels for the no-EOF marker; defaults to 16. */
   noEofHeight?: number;
   /** Pixels rendered beyond the viewport before content is needed; defaults to 250. */
@@ -147,7 +145,6 @@ export function DiffView({
   onChangePress,
   rowHeight,
   hunkHeight,
-  annotationHeight,
   noEofHeight,
   drawDistance,
   estimatedItemSize,
@@ -242,10 +239,9 @@ export function DiffView({
     () => ({
       rowHeight: rowHeight ?? chromeTheme.typography.codeLineHeight,
       hunkHeight: hunkHeight ?? DEFAULT_ROW_METRICS.hunkHeight,
-      annotationHeight: annotationHeight ?? DEFAULT_ROW_METRICS.annotationHeight,
       noEofHeight: noEofHeight ?? DEFAULT_ROW_METRICS.noEofHeight,
     }),
-    [rowHeight, hunkHeight, annotationHeight, noEofHeight, chromeTheme],
+    [rowHeight, hunkHeight, noEofHeight, chromeTheme],
   );
 
   const listConfig = useMemo<DiffListConfig>(
@@ -256,7 +252,6 @@ export function DiffView({
       drawDistance,
       recycleItems,
       maintainVisibleContentPosition,
-      initialWindowRows,
     }),
     [
       metrics,
@@ -265,7 +260,6 @@ export function DiffView({
       drawDistance,
       recycleItems,
       maintainVisibleContentPosition,
-      initialWindowRows,
     ],
   );
 

@@ -14,8 +14,6 @@ export interface RowMetrics {
   rowHeight: number;
   /** Height of a hunk/separator row. */
   hunkHeight: number;
-  /** Estimated height per line annotation, used only to size an unmeasured row. */
-  annotationHeight: number;
   /** Extra height for the `\ No newline at end of file` marker. */
   noEofHeight: number;
 }
@@ -23,7 +21,6 @@ export interface RowMetrics {
 export const DEFAULT_ROW_METRICS: RowMetrics = {
   rowHeight: 20,
   hunkHeight: 28,
-  annotationHeight: 20,
   noEofHeight: 16,
 };
 
@@ -37,11 +34,6 @@ export function rowHeightFor(row: DiffRow, metrics: RowMetrics): number {
   const noEof =
     (row.deletion?.noEOFCR ?? false) || (row.addition?.noEOFCR ?? false) ? metrics.noEofHeight : 0;
   return base + noEof;
-}
-
-/** Total height of `count` stacked annotation blocks under one row. */
-export function annotationBlockHeight(count: number, metrics: RowMetrics): number {
-  return count > 0 ? count * metrics.annotationHeight : 0;
 }
 
 /**

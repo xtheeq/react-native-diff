@@ -557,6 +557,13 @@ Behavior:
   overflow instead of wrapping, or wrap with a measured height — fixed height is
   required for stable virtualization).
 
+> **Built differently (§14, v0.5).** The shipped library renders every diff
+> through Legend List (`@legendapp/list`), which measures rows, so there is no
+> `getItemLayout`, no per-row height model and no ScrollView mode. The list
+> supplies the viewport for windowed tokenization. Read the section below as the
+> guide's reasoning about the constraint; see `docs/decisions.md` §"Phase 5" for
+> what shipped.
+
 ### 11.2 `<DiffRow>`
 
 Unified row layout (row = fixed height):

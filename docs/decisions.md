@@ -152,3 +152,42 @@ Deviations kept deliberately, now documented rather than claimed as parity:
 `tokenizeMaxLength` counts **characters** here (upstream counts **lines**), and
 partial diffs still cannot expand context (upstream hydrates them from loaded
 file contents via `hydratePartialDiff`).
+
+## Phase 5 — the render list: Legend List replaces FlatList
+
+`FlatList` cannot render variable-height items without either measuring them or
+being told their size, so the v0.4 pass maintained a parallel model of scroll
+geometry (per-row heights + prefix sums) purely to satisfy `getItemLayout`. Every
+annotation block, no-EOF marker and separator was a chance for that model to
+disagree with what actually rendered.
+
+The list is now `@legendapp/list` (3.4.0), and it measures. What changed:
+
+- **`getFixedItemSize`** hands over the heights we know and returns `undefined`
+  for rows with host-rendered annotation blocks, so the list measures exactly
+  those. The estimate-versus-reality class of bug is gone rather than mitigated.
+- **`extraData` is load-bearing.** The list memoizes each row container on
+  `[itemKey, data, extraData]`, and our row objects are stable across renders, so
+  changed token segments, selection or theme must travel through `extraData` or
+  recycled rows render stale content. `DiffView` builds it as one memoized token.
+- **Recycling needs stateless rows.** `recycleItems` is on because `DiffRow` owns
+  no state (selection, expansion and theme live in `DiffView`). Per-row state
+  added later must use the library's `useRecyclingState`/`useRecyclingEffect`.
+- **The tokenization window comes from the list.** `onViewableItemsChanged`
+  reports `start`/`end` plus buffered edges; `advanceListWindow` holds the prefix
+  until the viewport moves `tokenWindowStep` (25) rows past it, because
+  tokenizing re-runs Shiki over the whole prefix.
+- **`maintainVisibleContentPosition` defaults to `{ data: true }`** so expanding
+  or collapsing a hunk above the viewport keeps the reader's place.
+
+Deleted: `DiffFlatList`, `render/window.ts` (viewability→window math the list now
+performs), `computeRowLayout`/`RowLayout` (prefix sums), the `virtualize` /
+`virtualizeThreshold` switch and the ScrollView path. `layout.ts` is down to row
+metrics and the fixed-size rule. The whole Legend List surface lives in
+`render/legend-list.ts` (pure, unit-tested prop mapping) plus
+`render/DiffLegendList.tsx` (the JSX shell), so the library API is one file to
+update on a version bump.
+
+Tradeoff kept on purpose: a small diff now also goes through the list. The list
+handles short lists fine, and keeping one code path is worth more than the
+ScrollView mode it replaced.

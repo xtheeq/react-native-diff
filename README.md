@@ -22,8 +22,9 @@ engine. See [`GUIDE.md`](./GUIDE.md) for the full engineering guide.
 pnpm add react-native-diff diff
 ```
 
-(Shiki-core and engine depend on `@shikijs/core` + `react-native-shiki-engine`,
-which become peer dependencies once the highlighter phase lands.)
+The pure core has no peer requirements; the React Native surface (below) needs
+`@shikijs/core`, `react-native-shiki-engine` and `@legendapp/list`. All are
+declared as optional peers, so a node-only consumer installs nothing extra.
 
 ## Public API
 
@@ -117,7 +118,7 @@ Peers to install in the host app (New Architecture required for the native
 JSI engine):
 
 ```sh
-pnpm add @shikijs/core react-native-shiki-engine
+pnpm add @shikijs/core react-native-shiki-engine @legendapp/list
 pnpm add @shikijs/langs @shikijs/themes   # grammars + themes you want to ship
 ```
 
@@ -179,15 +180,25 @@ straight back to real file lines. Tap selects a line; long-press extends.
 Hunk separators expand via `expandRegion` bookkeeping, and `render`-based
 annotations (or file-level `lineNumber: 0`) render beneath their rows.
 
-**Virtualization (v0.4):** `virtualize` defaults to `'auto'` — above
-`virtualizeThreshold` (default 500) rows, rendering switches to `FlatList`
-with exact `getItemLayout` (per-row prefix sums; `rowHeight` from the theme's
-`codeLineHeight`, `hunkHeight` 28, `annotationHeight` 20, `noEofHeight` 16).
+**Virtualization:** every diff renders through
+[Legend List](https://www.legendapp.com/open-source/list) (`@legendapp/list`),
+which measures rows itself — there is no `getItemLayout`, no prefix-sum layout
+math and no ScrollView fallback to keep in sync. The view supplies what it can
+predict: `rowHeight` (theme `codeLineHeight`), `hunkHeight` (28), `noEofHeight`
+(16), and defers rows carrying annotation blocks to the list's measurement.
+
+Knobs, all optional: `drawDistance` (px rendered beyond the viewport, 250),
+`estimatedItemSize`, `recycleItems` (true — row components are stateless, so
+reuse is safe), `maintainVisibleContentPosition` (`{ data: true }`, so expanding
+a hunk above the viewport does not shift what you are reading), `initialWindowRows`
+(50), `tokenWindowStep` (25) and `listRef` for `scrollToIndex`.
+
 Tokenization follows the viewport **as a prefix** — rows from the file start
 through the visible window — never a mid-file slice, so Shiki keeps its
-multi-line grammar state; the unseen tail stays untokenized, and
-`tokenizeMaxLength` (default 100 000 chars per side) degrades past-huge sides
-to plain text.
+multi-line grammar state. The prefix only grows once the viewport moves
+`tokenWindowStep` rows past it (re-tokenizing re-runs Shiki from the file start)
+and never shrinks; `tokenizeMaxLength` (default 100 000 chars per side) degrades
+past-huge sides to plain text.
 
 ## Model & cache
 
