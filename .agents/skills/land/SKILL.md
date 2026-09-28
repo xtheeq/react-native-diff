@@ -58,6 +58,10 @@ Read the commits to make sure they are the intended change. If `HEAD` is not a
 descendant of the destination's `main`, neither a fast-forward nor an automatic
 merge is available: stop and report the divergence.
 
+If this worktree and the destination share a checkout that also holds other Delta
+worktrees, exclude them from the suite (`vp test --exclude '**/.delta/**'`);
+otherwise the default globs collect their tests too.
+
 ### 2. Commit what is pending
 
 Any uncommitted work in this worktree is part of the change (including this skill
@@ -142,8 +146,16 @@ reinstall before checking it:
 ```sh
 git -C "$primary" rev-parse HEAD                 # equals the commit you landed
 git -C "$primary" status --short                 # clean
-cd "$primary" && vp install && vp check && vp test
+cd "$primary" && vp install && vp check
+vp test --exclude '**/.delta/**'                 # see the note below
 ```
+
+Exclude the nested worktrees. Delta keeps its worktrees **inside** this checkout
+(`.delta/worktrees/<id>/react-native-diff`), and vitest's default globs collect
+their `tests/**` as well, so a plain `vp test` in the destination reports dozens
+of unrelated failures. With `.delta/**` excluded the destination runs the
+repository's own suite — 23 files, 225 tests — which is the signal that matters.
+(`vp check` and `vp pack` are unaffected: their globs do not reach `.delta`.)
 
 The destination runs no Git hooks — its `core.hooksPath` points at an
 unpopulated `.vite-hooks/_` — so this verification is explicit rather than
