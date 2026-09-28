@@ -86,4 +86,17 @@ describe("intersectDecorationsWithTokens", () => {
     );
     expect(segments).toEqual([seg("a", null), seg("bcde", "removed"), seg("f", null)]);
   });
+
+  test("does not mutate the caller's decoration ranges", () => {
+    const decorations = [
+      { start: 0, length: 2 },
+      { start: 2, length: 2 },
+    ];
+    intersectDecorationsWithTokens([{ content: "abcd" }], decorations, "added");
+    // Merging must return fresh ranges so cached decorations stay reusable.
+    expect(decorations).toEqual([
+      { start: 0, length: 2 },
+      { start: 2, length: 2 },
+    ]);
+  });
 });

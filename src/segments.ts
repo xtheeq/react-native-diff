@@ -94,13 +94,18 @@ function makeSegment(
   };
 }
 
-/** Sorts and merges decoration ranges so overlaps never double-emit. */
+/**
+ * Sorts and merges decoration ranges so overlaps never double-emit.
+ *
+ * Returns fresh objects: callers hand in ranges they cache and re-use across
+ * renders, so merging must never write through to an input range.
+ */
 function normalizeRanges(decorations: readonly DecorativeRange[]): DecorativeRange[] {
   if (decorations.length === 0) {
     return [];
   }
   const sorted = [...decorations].sort((a, b) => a.start - b.start);
-  const merged: DecorativeRange[] = [sorted[0]];
+  const merged: DecorativeRange[] = [{ ...sorted[0] }];
   for (const range of sorted.slice(1)) {
     const last = merged[merged.length - 1];
     if (range.start <= last.start + last.length) {
