@@ -76,12 +76,10 @@ export interface DiffViewProps {
   /** Line annotations rendered beneath their rows (GUIDE §13). */
   annotations?: DiffLineAnnotation[];
   onChangePress?: (row: DiffRowModel) => void;
-  /** Line row height; defaults to the theme's `codeLineHeight` (20). */
+  /** Height of an unwrapped line row; defaults to the theme's `codeLineHeight`. */
   rowHeight?: number;
   /** Separator row height; defaults to 28. */
   hunkHeight?: number;
-  /** Extra pixels for the no-EOF marker; defaults to 16. */
-  noEofHeight?: number;
   /** Pixels rendered beyond the viewport before content is needed; defaults to 250. */
   drawDistance?: number;
   /** Size assumed for a row before it is measured; defaults to the line height. */
@@ -151,7 +149,6 @@ export function DiffView({
   onChangePress,
   rowHeight,
   hunkHeight,
-  noEofHeight,
   drawDistance,
   estimatedItemSize,
   recycleItems,
@@ -246,15 +243,15 @@ export function DiffView({
     () => ({
       rowHeight: rowHeight ?? chromeTheme.typography.codeLineHeight,
       hunkHeight: hunkHeight ?? DEFAULT_ROW_METRICS.hunkHeight,
-      noEofHeight: noEofHeight ?? DEFAULT_ROW_METRICS.noEofHeight,
     }),
-    [rowHeight, hunkHeight, noEofHeight, chromeTheme],
+    [rowHeight, hunkHeight, chromeTheme],
   );
 
   const listConfig = useMemo<DiffListConfig>(
     () => ({
       metrics,
       annotationCount: annotationCountFor,
+      wrapLines,
       estimatedItemSize,
       drawDistance,
       recycleItems,
@@ -264,6 +261,7 @@ export function DiffView({
     [
       metrics,
       annotationCountFor,
+      wrapLines,
       estimatedItemSize,
       drawDistance,
       recycleItems,

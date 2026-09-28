@@ -310,11 +310,15 @@ const styles = StyleSheet.create({
     minHeight: 20,
   },
   gutter: {
-    width: 44,
-    alignItems: "flex-end",
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 4,
+    width: 52,
     paddingHorizontal: 6,
   },
   gutterNumber: {
+    minWidth: 18,
+    textAlign: "right",
     fontVariant: ["tabular-nums"],
   },
   sign: {

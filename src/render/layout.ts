@@ -1,56 +1,67 @@
 /**
  * Row sizing for the virtualized list (GUIDE §14).
  *
- * The list measures what it renders, so this module only supplies the sizes we
- * can predict exactly: line and separator heights come from `RowMetrics`, and a
- * row carrying host-rendered annotation blocks reports `undefined` so the list
- * measures it instead of trusting an estimate.
+ * The list measures what it renders, so this module only makes claims it can
+ * keep: a separator sets its own height, and a one-line row is exactly one line
+ * tall. Anything whose height depends on content or on wrapping is reported as
+ * `undefined` so the list measures it instead of trusting a guess.
  */
 
 import type { DiffRow } from "../rows";
 
 export interface RowMetrics {
-  /** Height of a single line row (reference default: 20). */
+  /** Height of a single, unwrapped line row (reference default: 20). */
   rowHeight: number;
   /** Height of a hunk/separator row. */
   hunkHeight: number;
-  /** Extra height for the `\ No newline at end of file` marker. */
-  noEofHeight: number;
 }
 
 export const DEFAULT_ROW_METRICS: RowMetrics = {
   rowHeight: 20,
   hunkHeight: 28,
-  noEofHeight: 16,
 };
 
 /** Pixel height of a row's own content, excluding annotation blocks. */
 export function rowHeightFor(row: DiffRow, metrics: RowMetrics): number {
   if (row.kind !== "line") {
-    // separators (and any reserved expansion rows) use the hunk height
+    // A separator renders at exactly this height (`DiffSeparatorRow`).
     return metrics.hunkHeight;
   }
-  const base = metrics.rowHeight;
-  const noEof =
-    (row.deletion?.noEOFCR ?? false) || (row.addition?.noEOFCR ?? false) ? metrics.noEofHeight : 0;
-  return base + noEof;
+  return metrics.rowHeight;
+}
+
+export interface FixedRowSizeOptions {
+  /** Wrapped rows grow with their content and must be measured. */
+  wrapLines: boolean;
+  /** Annotation blocks rendered under the row (host content). */
+  annotationCount?: number;
 }
 
 /**
- * Exact pixel height of a row, or `undefined` when the row's height depends on
- * host-rendered content.
+ * The height to tell the list, or `undefined` when it must measure.
  *
- * The list's `getFixedItemSize` returns this: a known number lets the list
- * compute offsets without measuring, and `undefined` tells it to measure — which
- * is what an annotation block needs, since only the host knows how tall its
- * rendered content is.
+ * A number is a *claim*: the list caches it as a known size and skips measuring,
+ * so it is only returned when the rendered height is certain —
+ *
+ * - separators, which set `height: metrics.hunkHeight`;
+ * - line rows that cannot grow: not wrapped, no annotation blocks and no
+ *   no-end-of-file marker.
+ *
+ * Everything else returns `undefined`. Guessing here is worse than measuring:
+ * a wrong claim desyncs every offset after it.
  */
 export function fixedRowSize(
   row: DiffRow,
   metrics: RowMetrics,
-  annotationCount = 0,
+  { wrapLines, annotationCount = 0 }: FixedRowSizeOptions,
 ): number | undefined {
-  if (annotationCount > 0) {
+  if (row.kind !== "line") {
+    return metrics.hunkHeight;
+  }
+  if (wrapLines || annotationCount > 0) {
+    return undefined;
+  }
+  if ((row.deletion?.noEOFCR ?? false) || (row.addition?.noEOFCR ?? false)) {
     return undefined;
   }
   return rowHeightFor(row, metrics);

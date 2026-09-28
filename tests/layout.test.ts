@@ -43,24 +43,35 @@ function separator(overrides?: Partial<DiffSeparatorRow>): DiffSeparatorRow {
 }
 
 describe("row metrics (pure)", () => {
+  const UNWRAPPED = { wrapLines: false };
+
   test("rowHeightFor returns the per-kind heights", () => {
     const metrics: RowMetrics = DEFAULT_ROW_METRICS;
     expect(rowHeightFor(line(), metrics)).toBe(20);
     expect(rowHeightFor(separator(), metrics)).toBe(28);
+  });
+
+  test("a separator's height is exact: the component sets it", () => {
+    expect(fixedRowSize(separator(), DEFAULT_ROW_METRICS, UNWRAPPED)).toBe(28);
+    expect(fixedRowSize(separator(), DEFAULT_ROW_METRICS, { wrapLines: true })).toBe(28);
+  });
+
+  test("an unwrapped line row is exactly one line tall", () => {
+    expect(fixedRowSize(line(), DEFAULT_ROW_METRICS, UNWRAPPED)).toBe(20);
+  });
+
+  test("wrapped rows are measured, not guessed", () => {
+    // Wrapping makes the height content-dependent; a numeric claim would be a
+    // lie the list skips measuring against.
+    expect(fixedRowSize(line(), DEFAULT_ROW_METRICS, { wrapLines: true })).toBeUndefined();
+  });
+
+  test("rows whose height we cannot promise are measured", () => {
+    const annotated = { wrapLines: false, annotationCount: 1 };
+    expect(fixedRowSize(line(), DEFAULT_ROW_METRICS, annotated)).toBeUndefined();
+
     const noEof = line();
     noEof.deletion!.noEOFCR = true;
-    expect(rowHeightFor(noEof, metrics)).toBe(36);
-  });
-
-  test("fixedRowSize reports an exact size for rows without annotations", () => {
-    expect(fixedRowSize(line(), DEFAULT_ROW_METRICS)).toBe(20);
-    expect(fixedRowSize(separator(), DEFAULT_ROW_METRICS)).toBe(28);
-  });
-
-  test("fixedRowSize defers annotated rows to the list's measurement", () => {
-    // The host's rendered annotation block has an unknown height, so the list
-    // measures the row instead of trusting an estimate.
-    expect(fixedRowSize(line(), DEFAULT_ROW_METRICS, 1)).toBeUndefined();
-    expect(fixedRowSize(separator(), DEFAULT_ROW_METRICS, 3)).toBeUndefined();
+    expect(fixedRowSize(noEof, DEFAULT_ROW_METRICS, UNWRAPPED)).toBeUndefined();
   });
 });

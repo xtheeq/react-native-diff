@@ -44,6 +44,11 @@ export interface DiffListConfig {
   metrics: RowMetrics;
   /** Annotation blocks rendered under a row (separators always report 0). */
   annotationCount: (row: DiffRow) => number;
+  /**
+   * Whether rows wrap. Repeating it here keeps every number `getFixedItemSize`
+   * reports honest, so the list only measures what it has to.
+   */
+  wrapLines: boolean;
   /** Hides `undefined` for unmeasured rows; defaults to the row height. */
   estimatedItemSize?: number;
   /** Pixels rendered beyond the viewport; defaults to 250. */
@@ -148,6 +153,7 @@ export function buildDiffListProps({
   const {
     metrics,
     annotationCount,
+    wrapLines,
     estimatedItemSize,
     drawDistance = DEFAULT_DRAW_DISTANCE,
     recycleItems = true,
@@ -160,7 +166,8 @@ export function buildDiffListProps({
     keyExtractor: (_row, index) => String(index),
     renderItem: ({ item, index }: LegendListRenderItemProps<DiffRow>) => renderRow(item, index),
     getItemType: (row) => row.kind,
-    getFixedItemSize: (row) => fixedRowSize(row, metrics, annotationCount(row)),
+    getFixedItemSize: (row) =>
+      fixedRowSize(row, metrics, { wrapLines, annotationCount: annotationCount(row) }),
     estimatedItemSize: estimatedItemSize ?? metrics.rowHeight,
     drawDistance,
     recycleItems,

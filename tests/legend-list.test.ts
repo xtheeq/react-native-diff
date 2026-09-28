@@ -57,6 +57,7 @@ function input(overrides: Partial<BuildDiffListPropsInput> = {}): BuildDiffListP
     config: {
       metrics: DEFAULT_ROW_METRICS,
       annotationCount: () => 0,
+      wrapLines: false,
     },
     ...overrides,
   };
@@ -100,14 +101,18 @@ describe("buildDiffListProps", () => {
     expect(renderRow).toHaveBeenCalledWith(ROWS[2], 2);
   });
 
-  test("gives known row sizes and defers annotated rows to measurement", () => {
+  test("gives known row sizes and defers the rest to measurement", () => {
     const annotationCount = (row: DiffRow) => (row.kind === "line" ? 1 : 0);
-    const props = buildDiffListProps(
-      input({ config: { metrics: DEFAULT_ROW_METRICS, annotationCount } }),
+    const annotated = buildDiffListProps(
+      input({ config: { metrics: DEFAULT_ROW_METRICS, annotationCount, wrapLines: false } }),
     );
-    expect(props.getFixedItemSize?.(separator(), 0, "separator")).toBe(28);
+    expect(annotated.getFixedItemSize?.(separator(), 0, "separator")).toBe(28);
     // A rendered annotation block has an unknown height, so the list measures.
-    expect(props.getFixedItemSize?.(line(), 1, "line")).toBeUndefined();
+    expect(annotated.getFixedItemSize?.(line(), 1, "line")).toBeUndefined();
+
+    const wrapped = buildDiffListProps(input({ config: { ...input().config, wrapLines: true } }));
+    expect(wrapped.getFixedItemSize?.(separator(), 0, "separator")).toBe(28);
+    expect(wrapped.getFixedItemSize?.(line(), 1, "line")).toBeUndefined();
   });
 
   test("applies the documented defaults", () => {
@@ -126,6 +131,7 @@ describe("buildDiffListProps", () => {
           config: {
             metrics: DEFAULT_ROW_METRICS,
             annotationCount: () => 0,
+            wrapLines: false,
             datasetKey: "src/a.ts",
           },
         }),
@@ -139,6 +145,7 @@ describe("buildDiffListProps", () => {
         config: {
           metrics: DEFAULT_ROW_METRICS,
           annotationCount: () => 0,
+          wrapLines: false,
           estimatedItemSize: 24,
           drawDistance: 800,
           recycleItems: false,
